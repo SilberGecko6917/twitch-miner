@@ -35,6 +35,95 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 
 Unter Linux muss `docker ps` ohne `sudo` funktionieren. Falls nicht: `sudo usermod -aG docker $USER`, dann ab- und wieder anmelden.
 
+## Von einer KI einrichten lassen
+
+Du musst die Befehle nicht selbst eintippen. Eine KI, die im Terminal arbeiten kann, zum Beispiel Claude Code oder Codex, nimmt dir das ab. Starte sie auf dem Rechner, auf dem der Miner laufen soll, und gib ihr diesen Prompt. In einem normalen Chat klappt er auch, dann nennt dir die KI die Befehle einzeln.
+
+Gibt es schon einen Miner, fragt die KI, ob du ein Backup willst und ob deine Daten bleiben sollen oder alles neu aufgesetzt wird. Am Ende erklärt sie dir, wie du den Miner benutzt.
+
+<details>
+<summary><b>Prompt anzeigen</b></summary>
+
+```text
+Richte mir auf diesem Rechner den Twitch Miner ein: https://github.com/silbergecko6917/twitch-miner
+Er sammelt Kanalpunkte, Watch-Streaks und Drops auf Twitch, läuft mit Docker Compose und wird im
+Browser eingestellt. Das Repo ist privat.
+
+Regeln
+- Sprich Deutsch mit mir, in einfachen Worten. Stell immer nur eine Frage und warte auf die Antwort.
+- Kannst du hier keine Befehle ausführen, gib mir einen nach dem anderen und warte auf die Ausgabe.
+- Lösche nie Daten einer vorhandenen Installation. Leg sie stattdessen zur Seite.
+- In config, cookies, logs, analytics, .env und Backups stecken Zugangsdaten. Öffne und zeige ihren
+  Inhalt nicht und lade nichts davon hoch. Frag mich nie nach meinem Twitch-Passwort, der Miner
+  braucht es nicht.
+- Frag mich, bevor du etwas installierst, sudo benutzt oder etwas Laufendes anhältst.
+- Klappt ein Schritt nicht, halte an, lies "Fehlersuche" in der README und sag mir, was los ist.
+
+1. Umsehen, ohne etwas zu ändern
+- System, freier Arbeitsspeicher und Speicherplatz (nötig sind 512 MB und 2 GB), docker,
+  docker compose, git, gh. Unter Windows muss alles in Ubuntu über WSL laufen.
+- Gibt es schon einen Miner? Such in "docker ps -a" nach twitch-channel-points-miner und
+  twitch-miner-webui, finde ihren Ordner mit
+  docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' NAME
+  und such auch nach Ordnern von diesem Projekt, von twitch-miner-dashboard oder vom ursprünglichen
+  Twitch-Channel-Points-Miner-v2 (der hat eine run.py und läuft vielleicht ohne Docker).
+- Ist das ein gemieteter Server, der aus dem Internet erreichbar ist, oder ein Rechner zu Hause?
+  Frag mich, wenn du nicht sicher bist.
+Sag mir dann kurz, was du gefunden hast. Weise mich darauf hin, dass solche Automatik gegen die
+Regeln von Twitch verstoßen und Twitch dafür Konten sperren kann. Mach nur weiter, wenn ich zustimme.
+
+2. Wenn schon ein Miner da ist, frag mich zwei Dinge
+a) Soll vorher ein Backup gemacht werden? Empfiehl es. Wenn ja: Miner anhalten, dann in seinem Ordner
+   (umask 077; tar czf ~/twitch-miner-backup-$(date +%F-%H%M).tar.gz DATEIEN)
+   ausführen. DATEIEN sind config, cookies, analytics, run.py und .env, soweit vorhanden. Prüf das
+   Archiv mit "tar tzf" und sag mir, wo es liegt. Mach nur weiter, wenn das geklappt hat.
+b) Einstellungen und Verläufe behalten oder komplett neu aufsetzen?
+   - Behalten, und es ist dieses Projekt: aktuellen Commit merken, dann in seinem Ordner ./update.sh
+     ausführen. Meldet es geänderte Dateien, zeig mir welche und frag. Danach weiter mit Schritt 4.
+   - Behalten, und es ist ein anderer Miner: Schritt 3 in einen neuen Ordner, aber vor dem Start den
+     alten Miner anhalten und im neuen Ordner ./migrate.sh /pfad/zum/alten/ordner ausführen.
+   - Neu aufsetzen: Lass es dir noch einmal bestätigen. Dann im alten Ordner "docker compose down",
+     den Ordner in NAME-old-DATUM umbenennen und Schritt 3 machen.
+Es dürfen nie zwei Miner gleichzeitig laufen. Entscheide ich mich dagegen, starte den alten wieder.
+
+3. Installieren
+- Installiere, was fehlt, nachdem du mich gefragt hast. Bei GitHub melde ich mich mit "gh auth login"
+  selbst an, dafür brauche ich eine Einladung vom Besitzer.
+- git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
+  Lies dann README.de.md im neuen Ordner. Steht dort etwas anderes als hier, gilt die README.
+- Hatte eine alte Installation eine .env, nimm dieselben Ports und denselben Benutzer, aber zeig mir
+  keine anderen Werte daraus.
+- Auf einem gemieteten Server darf das Panel nicht offen im Internet stehen: Schreib vor dem ersten
+  Start PANEL_PORT=127.0.0.1:8443 in .env. Ist Port 8443 oder 5000 belegt, nimm dort einen anderen.
+- docker compose up -d --build
+
+4. Prüfen
+- "docker compose ps" muss beide Dienste als healthy zeigen, das dauert ein bis zwei Minuten.
+- "curl -kI https://localhost:8443" muss antworten (oder der Port aus .env).
+- Stimmt etwas nicht, sieh in "docker compose logs --tail 50" nach.
+
+5. Mit mir zusammen fertig machen
+- Gib mir die Adresse des Panels. Der Browser warnt vor dem Zertifikat, das ist hier normal.
+  Auf einem gemieteten Server erklär mir den Weg über Tailscale aus der README, oder für den Anfang:
+  ssh -L 8443:localhost:8443 BENUTZER@SERVER, dann https://localhost:8443
+- Neue Installation: Lass mich das erste Passwort selbst anzeigen, damit es nicht im Chat landet:
+  docker compose exec webui cat /app/config/initial_password.txt
+  Ich ändere es unter System > Konto und trage dort meinen Twitch-Namen ein. Dann erscheint im Panel
+  ein Code, den ich auf https://www.twitch.tv/activate eingebe.
+- Umstieg vom ursprünglichen Miner: Ich lese seine run.py unter System > Sicherung > Datei wählen ein.
+- Frag mich, ob die Übersicht meine Kanäle zeigt. Das Laden kann ein paar Minuten dauern.
+
+6. Erklär mir kurz, wie ich ihn benutze, höchstens 15 Zeilen, nach der README
+- Was die Übersicht zeigt und warum höchstens zwei Kanäle gleichzeitig geschaut werden.
+- Was ich zuerst einstelle: Favoriten und ihre Reihenfolge, Vorrang, Drops, Meldungen. Mit Wetten
+  kann man Punkte verlieren.
+- Wie ich ihn anhalte, starte und aktualisiere, wie ich ein Backup mache und wo der Ordner liegt.
+- Wurde etwas Altes zur Seite gelegt: wo es liegt, wie ich zurückkomme, und dass Zugangsdaten darin
+  stecken und es weg kann, wenn der neue Miner ein paar Tage gut gelaufen ist.
+```
+
+</details>
+
 ## Einrichten
 
 Dauert etwa zehn Minuten. Alle Befehle gehören in ein Terminal auf dem Rechner, auf dem der Miner laufen soll. Unter Windows ist das ein Ubuntu-Fenster, nicht die Eingabeaufforderung.
