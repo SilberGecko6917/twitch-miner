@@ -387,6 +387,13 @@ panel.ledger.update({"started": 1, "streamers": [], "guests": [{"name": "visitor
 points = get("/api/points/today")
 assert points["guests"] == ["visitor"] and points["rows"]["visitor"] == {"watch": [10, 1]} and get("/api/points/start")["guests"] == []
 ok("points of guests are booked and marked")
+mc.write_json(str(panel.STATE), {**state, "wanted_guests": ["visitor"]})
+assert get("/api/points/today")["guests"] == ["visitor"] and "wanted_guests" not in get("/api/state")
+mc.write_json(str(panel.STATE), {**state, "wanted_guests": []})
+points = get("/api/points/today")
+assert points["guests"] == [] and points["rows"]["visitor"] == {"watch": [10, 1]} and panel.ledger.now["guests"] == ["visitor"]
+mc.write_json(str(panel.STATE), state)
+ok("a guest leaves the list once its reward is earned, its points stay")
 
 # --- Corrupt files --------------------------------------------------------
 folder = CONFIG / "points"

@@ -66,6 +66,7 @@ _reported = {}          # campaign -> last state in the log
 _contents = {}          # campaign -> names of its drops and rewards
 _campaigns = {}         # channel -> campaigns within reach, as Twitch sends them
 _listed = {}            # channel -> ids of all campaigns it takes part in
+_claimed = set()        # campaigns of which every watch-time drop is claimed
 _answered = {}          # channel -> when Twitch last answered
 _inventory = {}         # drop -> minutes according to the inventory (drops_status.py)
 _session = {}           # drop -> (minutes, goal) Twitch counts while it is being watched (drops_status.py)
@@ -243,6 +244,9 @@ def _reachable_campaigns(self, streamer):
                 continue  # only counts on this channel while it streams that game
             drops = campaign.get("timeBasedDrops") or []
             _contents[campaign["id"]] = _names(drops)
+            watchable = [d for d in drops if (d.get("requiredMinutesWatched") or 0) > 0 and not d.get("requiredSubs")]
+            if watchable and all((d.get("self") or {}).get("isClaimed") for d in watchable):
+                _claimed.add(campaign["id"])
             if not any(_open(drop) for drop in drops):
                 _report(campaign, "off", "Drop campaign without open watch-time drops, ignored")
                 continue
@@ -287,6 +291,11 @@ def running(streamer):
 def listed(name):
     """Ids of all campaigns the channel takes part in, as far as Twitch told."""
     return _listed.get(name, set())
+
+
+def claimed(campaign):
+    """Is every watch-time drop of this campaign claimed?"""
+    return campaign in _claimed
 
 
 def unknown(name):

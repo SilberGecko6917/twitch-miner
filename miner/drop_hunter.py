@@ -8,7 +8,8 @@ ones, and gives it the slot of the rule DROPS until the reward is done. The rule
 
 - One reward at a time, in one slot at most, only while no followed channel has a drop of its own, and never
   at the expense of a pending watch streak.
-- Guests get no chat, no bets, no raids and no place in the channel list. Their points are booked, but marked.
+- Guests get no chat, no bets, no raids and no place in the miner's channel list. Their points are booked, but marked.
+- The panel lists a guest until the reward it was watched for is earned, has expired or is skipped, see wanted().
 - Rewards bound to a channel ("/name") are only hunted there.
 - Twitch does not always name the progress. Then the hunter watches EXTRA minutes longer than required and
   looks into the inventory. If the reward is not there, it tries another channel, TRIES channels in total, then
@@ -114,7 +115,7 @@ class DropHunter:
         data = mc.read_json(str(FILE), {})
         data = data if isinstance(data, dict) else {}
         limit = time.time() - FORGET
-        # campaign -> {minutes, tries, failed: {channel: when}, paused_until, channel, at}
+        # campaign -> {minutes, tries, failed: {channel: when}, paused_until, channel, guests, ends_at, at}
         self.hunts = {i: h for i, h in (data.get("hunts") or {}).items() if isinstance(h, dict) and h.get("at", 0) > limit}
         for h in self.hunts.values():
             if h.get("resting") is True:  # an earlier version mixed up campaigns with the same name
@@ -207,6 +208,12 @@ class DropHunter:
         return [{"name": n, "points": max(0, s.channel_points), "gained": sum(h["amount"] for h in list(s.history.values())),
                  "history": {k: dict(v) for k, v in list(s.history.items())}} for n, s in list(self.known.items()) if s.history]
 
+    def wanted(self):
+        """Guests whose reward is still to be had. As soon as it is earned or gone, they leave the list in the panel."""
+        over = self.status_file.completed() | self.finished() | set(self.settings()["hunt"]["skip"])
+        return sorted({n for i, h in list(self.hunts.items()) if i not in over and (h.get("ends_at") or 10**12) > time.time()
+                       for n in h.get("guests") or []})
+
     # --- Bookkeeping ------------------------------------------------------
     def hunt(self, campaign):
         entry = self.hunts.setdefault(campaign, {"minutes": 0, "tries": 0, "failed": {}, "paused_until": None, "channel": None})
@@ -222,7 +229,7 @@ class DropHunter:
         now = time.time()
         for h in self.hunts.values():
             h["failed"] = {n: t for n, t in h["failed"].items() if now - t < FAILED}
-        gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"])] for i, h in self.hunts.items()]
+        gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"]), h.get("guests")] for i, h in self.hunts.items()]
         if [gist, sorted(self.done)] != self.saved:
             mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done})
             self.saved = [gist, sorted(self.done)]
@@ -415,7 +422,10 @@ class DropHunter:
         self.target, self.streamer = target, streamer
         self.last, self.polled, self.granted = streamer.stream.minute_watched, time.time(), time.time()
         self.moved = [None, self.hunt(target["id"])["minutes"], False]
-        self.hunt(target["id"])["channel"] = streamer.username
+        entry = self.hunt(target["id"])
+        entry.update(channel=streamer.username, ends_at=target["ends_at"])
+        if streamer.guest:
+            entry["guests"] = sorted({*(entry.get("guests") or []), streamer.username})
         logger.info(f"Drop hunter: watching {streamer.username} for {self.title(target)}", extra={"emoji": ":package:"})
 
     @staticmethod
@@ -513,11 +523,13 @@ class DropHunter:
         current = next((c for c, _ in drops_filter.running(streamer) if c["id"] == target["id"]), None)
         if current is not None or drops_filter.unknown(name):
             return
-        if target["id"] in drops_filter.listed(name):  # it takes part, but nothing happens there any more
+        claimed, takes_part = drops_filter.claimed(target["id"]), target["id"] in drops_filter.listed(name)
+        if takes_part and not claimed:  # nothing happens there any more
             self.pause(target, entry)
-        elif entry["minutes"] >= target["longest"]:
-            self.done[target["id"]] = time.time()  # Twitch no longer lists what is complete
+        elif claimed or entry["minutes"] >= target["longest"]:  # Twitch mostly no longer lists what is complete
+            self.done[target["id"]] = time.time()
             self.found.pop(target["id"], None)
+            self.hunts.pop(target["id"], None)
             self.stop()
         else:
             entry["failed"][name] = time.time()

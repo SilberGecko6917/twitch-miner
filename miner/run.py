@@ -140,6 +140,7 @@ class State:
                      "login_problem": old.get("login_problem") is True, "login_expires": None, "started": None, "applied_rev": None,
                      "username": None, "pending": [], "waiting": False,
                      "total": 0, "progress": 0, "slots": [], "streamers": channels, "guests": [], "health": None,
+                     "wanted_guests": old.get("wanted_guests"),  # guests the panel lists, None: not known
                      # Uptime across restarts. Older states only know started and heartbeat
                      "uptime_since": old.get("uptime_since") or old.get("started"),
                      "last_active": old.get("last_active") or (old.get("heartbeat") if old.get("started") else None)}
@@ -201,7 +202,8 @@ class State:
             if self.miner is not None:
                 rows = self.data["streamers"] = self._streamers()
                 taken = self.data["slots"] = slots.slots()
-                self.data["guests"] = self.hunter.guests() if self.hunter else []
+                if self.hunter:
+                    self.data.update(guests=self.hunter.guests(), wanted_guests=self.hunter.wanted())
                 watched = {s["name"] for s in taken}
                 for row in rows:
                     row["watching"] = row["name"] in watched

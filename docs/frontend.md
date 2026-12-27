@@ -108,7 +108,7 @@ face.set({ image: s.avatar, streak: s.streak }); // in update(), only changes wh
 
 ## Guests and history
 
-Guests are channels the drop hunter watches. They are in `S.state.slots`, not in `S.state.streamers`: use `channelInfo(name)` instead of `findChannel(name)` wherever a guest may appear.
+Guests are channels the drop hunter watches. They are in `S.state.slots`, not in `S.state.streamers`: use `channelInfo(name)` instead of `findChannel(name)` wherever a guest may appear. The channel list on the overview adds the guests from `/api/points`: only those whose reward is not earned yet, the miner decides that (`wanted()` in `drop_hunter.py`).
 
 The marks in the points history belong to groups (`GROUPS` in `charts.js`). `markFilter()` switches them on and off, the choice is kept in `pref('marks')`. Frequent kinds (bonus, watching, spent) are off at first and get lanes of their own.
 
