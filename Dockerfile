@@ -32,7 +32,7 @@ RUN set -eu; \
     mkdir /app; \
     mv TwitchChannelPointsMiner assets /app/
 
-COPY miner/*.py webui/miner_config.py webui/messages.py docker/entrypoint.sh /app/
+COPY miner/*.py webui/miner_config.py webui/messages.py webui/discord_card.py docker/entrypoint.sh /app/
 COPY webui /app/webui
 RUN python -m compileall -q /app \
  && chmod -R u=rwX,go=rX /app \

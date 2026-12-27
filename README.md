@@ -22,7 +22,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 - Finds channels for rewards by itself, even ones you do not follow
 - Rules for priority, drops, raids and bets, also per channel
 - New channels you follow are added without a restart
-- Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook
+- Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook. Discord gets cards with profile picture and stream title, in the language chosen in the panel (English for “Same as device”)
 - Checks itself every minute and tells you when something does not work
 
 > **Before you start:** Automation like this can break Twitch's rules. In the worst case Twitch bans your account. You use it at your own risk.
@@ -35,6 +35,92 @@ The pictures show made-up data. All colors come from one color that you choose.
 - A Twitch account.
 
 On Linux `docker ps` has to work without `sudo`. If it does not: `sudo usermod -aG docker $USER`, then log out and in again.
+
+## Let an AI set it up
+
+You do not have to type the commands yourself. An AI that can work in a terminal, such as Claude Code or Codex, can do it for you. Start it on the computer that will run the miner and give it this prompt. In a normal chat the prompt works as well, the AI then tells you the commands one by one.
+
+If a miner is already installed, the AI asks whether you want a backup, and whether to keep your data or start over. At the end it explains how to use the miner.
+
+<details>
+<summary><b>Show the prompt</b></summary>
+
+```text
+Set up Twitch Miner on this computer for me: https://github.com/silbergecko6917/twitch-miner
+It collects channel points, watch streaks and drops on Twitch, runs with Docker Compose and is
+set up in the browser. The repository is private.
+
+Rules
+- Talk to me in my language and in simple words. Ask one question at a time and wait for my answer.
+- If you cannot run commands here, give me one command at a time and wait for what it prints.
+- Never delete data of an existing installation. Move it aside instead.
+- config, cookies, logs, analytics, .env and backups contain credentials. Do not open or show their
+  contents and do not upload them. Never ask me for my Twitch password, the miner does not need it.
+- Ask me before you install something, use sudo or stop anything that is running.
+- If a step fails, stop, read "Troubleshooting" in the README and tell me what is wrong.
+
+1. Look around, without changing anything
+- System, free memory and disk space (512 MB and 2 GB are needed), docker, docker compose, git, gh.
+  On Windows everything has to run in Ubuntu through WSL.
+- Is there a miner already? Look at "docker ps -a" for twitch-channel-points-miner and
+  twitch-miner-webui, find their folder with
+  docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' NAME
+  and also look for folders of this project, of twitch-miner-dashboard or of the original
+  Twitch-Channel-Points-Miner-v2 (it has a run.py and may run without Docker).
+- Is this a rented server that can be reached from the internet, or a computer at home? Ask me if
+  you are not sure.
+Then tell me briefly what you found. Point out that automation like this can break Twitch's rules
+and that Twitch can ban accounts for it. Only go on if I agree.
+
+2. If a miner is already there, ask me two things
+a) Should I make a backup first? Recommend it. If yes: stop the miner, then in its folder run
+   (umask 077; tar czf ~/twitch-miner-backup-$(date +%F-%H%M).tar.gz FILES)
+   where FILES are those of config, cookies, analytics, run.py and .env that exist. Check the
+   archive with "tar tzf" and tell me where it is. Only go on if that worked.
+b) Keep my settings and history, or start from scratch?
+   - Keep, and it is this project: note the current commit, then run ./update.sh in its folder. If
+     it reports changed files, show me which ones and ask. Then go to step 4.
+   - Keep, and it is another miner: step 3 into a new folder, but before the start stop the old
+     miner and run ./migrate.sh /path/to/the/old/folder in the new one.
+   - From scratch: ask me once more to confirm. Then run "docker compose down" in the old folder,
+     rename the folder to NAME-old-DATE and do step 3.
+Two miners must never run at the same time. If I decide against the change, start the old one again.
+
+3. Install
+- Install what is missing, after asking me. I sign in to GitHub myself with "gh auth login" and need
+  an invitation from the owner for that.
+- git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
+  Then read README.md in the new folder. If it says something different from this prompt, it is right.
+- If an old installation had a .env, use the same ports and user, but do not show me other values.
+- On a rented server the panel must not be open to the internet: before the first start put
+  PANEL_PORT=127.0.0.1:8443 into .env. If port 8443 or 5000 is taken, choose another one there.
+- docker compose up -d --build
+
+4. Check
+- "docker compose ps" has to show both services as healthy, that takes a minute or two.
+- "curl -kI https://localhost:8443" has to answer (or the port from .env).
+- If something is wrong, look at "docker compose logs --tail 50".
+
+5. Finish together with me
+- Give me the address of the panel. The browser warns about the certificate, that is normal here.
+  On a rented server, explain the way through Tailscale from the README, or for a first look:
+  ssh -L 8443:localhost:8443 USER@SERVER, then https://localhost:8443
+- New installation: let me show the first password myself, so that it does not end up in this chat:
+  docker compose exec webui cat /app/config/initial_password.txt
+  I change it under System > Account and enter my Twitch username there. Then a code appears in the
+  panel that I enter on https://www.twitch.tv/activate
+- Coming from the original miner: I import its run.py under System > Backup > Choose file.
+- Ask me whether the overview shows my channels. Loading them can take a few minutes.
+
+6. Explain briefly how I use it, at most 15 lines, based on the README
+- What the overview shows, and why at most two channels are watched at a time.
+- What to set up first: favorites and their order, priority, drops, alerts. Bets can lose points.
+- How to stop, start and update it, how to make a backup and where the folder is.
+- If something old was put aside: where it is, how I go back, and that it contains credentials and
+  can be deleted once the new miner has been working well for a few days.
+```
+
+</details>
 
 ## Setup
 

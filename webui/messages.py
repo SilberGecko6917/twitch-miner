@@ -3,6 +3,8 @@
 The miner writes keys (Message.pack) into its state file, the panel turns them into the language
 of whoever is looking. Standard library only: both containers use this file.
 """
+import re
+
 LANGUAGES = ("de", "en")
 
 TEXTS = {
@@ -163,6 +165,17 @@ def unpack(data):
     if isinstance(data, dict) and data.get("key") in TEXTS and isinstance(data.get("params"), dict):
         return Message(data["key"], **{k: unpack(v) for k, v in data["params"].items()})
     return data
+
+
+def recognize(text, prefix):
+    """The Message behind an English sentence from the log. None if no key with this prefix says it."""
+    for key, (_, english) in TEXTS.items():
+        if key.startswith(prefix):
+            pattern = re.sub(r"\\{(\w+)\\}", r"(?P<\1>.+)", re.escape(english))
+            found = re.fullmatch(pattern, text, re.S)
+            if found:
+                return Message(key, **found.groupdict())
+    return None
 
 
 def say(value, lang):

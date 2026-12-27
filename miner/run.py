@@ -2,7 +2,7 @@
 """Starts the miner with the settings from config/settings.json: python run.py
 
 It also loads the extensions (drops_filter, streak_store, slots, channel_sync, drops_status, drop_hunter,
-images, streak_counts, health). They hook into the library without changing it.
+images, streak_counts, health, discord_alerts). They hook into the library without changing it.
 
 All settings are changed in the panel, not here. Whatever works without a restart is applied right
 after saving (apply_live). Start, stop and restart come through config/control.json; the current
@@ -23,6 +23,7 @@ import upgrade  # noqa: F401  first of all: the other modules read files on impo
 import miner_config as mc
 from messages import Message
 import channel_sync
+import discord_alerts  # before the notifiers are shielded below
 import drop_hunter
 import drops_filter  # only watch-time drops, one channel with priority at most
 import drops_status
@@ -328,11 +329,10 @@ def shielded(name, send):
     up on the console together with address and token, so only its kind is mentioned here.
     """
     def guarded(self, message, event):
-        if str(event) not in self.events:
-            return
         try:
-            send(self, message, event)
-            deliveries[name] = True
+            send(self, message, event)  # also gets what is not wanted: a card can depend on the line before
+            if str(event) in self.events:  # otherwise nothing was sent
+                deliveries[name] = True
         except Exception as error:
             deliveries[name] = False
             logger.warning(f"{type(self).__name__}: message not sent ({type(error).__name__})")
@@ -627,6 +627,7 @@ def main():
     # would ignore the signal otherwise
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
     channel_sync.start(sys.modules[__name__])
+    discord_alerts.start(sys.modules[__name__])
     wait_while_paused()
     initial, running = control(), threading.Event()
     threading.Thread(target=watch, args=(initial, running), name="Control", daemon=True).start()

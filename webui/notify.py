@@ -1,8 +1,9 @@
-"""Sends a test message exactly the way the miner would."""
+"""Sends test messages and the alerts of the panel itself exactly the way the miner would."""
 from urllib.parse import quote
 
 import requests
 
+import discord_card
 from messages import Message
 
 TITLE = "Twitch Channel Points Miner"
@@ -17,8 +18,8 @@ def _telegram(v, text):
         "chat_id": v["chat_id"], "text": text, "disable_notification": v["disable_notification"]})
 
 
-def _discord(v, text):
-    return _post(v["webhook_api"], data={"content": text, "username": TITLE})
+def _discord(v, text, event=None, lang="en"):
+    return discord_card.deliver(v["webhook_api"], discord_card.Cards().card(text, event, lang), text, timeout=10)
 
 
 def _webhook(v, text):
@@ -57,8 +58,10 @@ def send_alert(text, event, settings):
     for name, values in settings["notifications"].items():
         if not values["enabled"] or event not in values["events"]:
             continue
+        # The cards of Discord are in the language of the panel, the other services get the line of the log
+        extra = (event, settings["appearance"]["language"]) if name == "discord" else ()
         try:
-            good = SENDERS[name](values, text).ok
+            good = SENDERS[name](values, text, *extra).ok
         except (requests.RequestException, ValueError):
             good = False
         if not good:

@@ -1,6 +1,6 @@
 // Texts of the page "system" and the names of log levels and colors.
 export default {
-  language: { title: 'Sprache', name: 'Sprache des Panels', hint: 'Gilt für alle, die dieses Panel öffnen.', auto: 'Wie das Gerät', de: 'Deutsch', en: 'English' },
+  language: { title: 'Sprache', name: 'Sprache des Panels', hint: 'Gilt für alle, die dieses Panel öffnen, und für die Meldungen in Discord. „Wie das Gerät“ heißt dort Englisch.', auto: 'Wie das Gerät', de: 'Deutsch', en: 'English' },
   level: { DEBUG: 'Alles (sehr groß)', INFO: 'Normal', WARNING: 'Nur Warnungen', ERROR: 'Nur Fehler' },
   color: { RESET: 'Standard', BLACK: 'Schwarz', RED: 'Rot', GREEN: 'Grün', YELLOW: 'Gelb', BLUE: 'Blau', MAGENTA: 'Magenta', CYAN: 'Cyan', WHITE: 'Weiß' },
   // The page

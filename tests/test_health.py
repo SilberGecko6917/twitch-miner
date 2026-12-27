@@ -247,7 +247,7 @@ class Service:
 
 
 def send(self, message, event):
-    if self.fails:
+    if str(event) in self.events and self.fails:
         raise OSError("gone")
 
 
@@ -374,10 +374,10 @@ assert len(sent) == 2
 ok("a miner that is gone is reported by the panel, once, a stopped one is not")
 
 notify.send_alert = real_send
-notify.SENDERS = {n: lambda v, text, n=n: calls.append(n) or SimpleNamespace(ok=n != "gotify") for n in notify.SENDERS}
+notify.SENDERS = {n: lambda v, text, *extra, n=n: calls.append((n, *extra)) or SimpleNamespace(ok=n != "gotify") for n in notify.SENDERS}
 for n in ("discord", "gotify", "telegram"):
     new["notifications"][n].update(enabled=True, events=["HEALTH_PROBLEM"])
 new["notifications"]["telegram"]["events"] = ["BET_WIN"]
-assert notify.send_alert("x", "HEALTH_PROBLEM", new) == ["gotify"] and calls == ["discord", "gotify"]
+assert notify.send_alert("x", "HEALTH_PROBLEM", new) == ["gotify"] and calls == [("discord", "HEALTH_PROBLEM", new["appearance"]["language"]), ("gotify",)], calls
 ok("only services that are on and want this event get it")
 print("ALL OK")

@@ -1,6 +1,6 @@
 // Texts of the page "system" and the names of log levels and colors.
 export default {
-  language: { title: 'Language', name: 'Language of the panel', hint: 'For everyone who opens this panel.', auto: 'Same as device', de: 'Deutsch', en: 'English' },
+  language: { title: 'Language', name: 'Language of the panel', hint: 'For everyone who opens this panel, and for the alerts in Discord. “Same as device” means English there.', auto: 'Same as device', de: 'Deutsch', en: 'English' },
   level: { DEBUG: 'Everything (very large)', INFO: 'Normal', WARNING: 'Warnings only', ERROR: 'Errors only' },
   color: { RESET: 'Default', BLACK: 'Black', RED: 'Red', GREEN: 'Green', YELLOW: 'Yellow', BLUE: 'Blue', MAGENTA: 'Magenta', CYAN: 'Cyan', WHITE: 'White' },
   // The page
