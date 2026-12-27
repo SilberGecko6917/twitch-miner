@@ -16,10 +16,23 @@ export default {
     webhook: { name: 'Eigener Webhook', endpoint: { label: 'Adresse', hint: 'Ohne eigene Parameter; Ereignis und Text werden angehängt.' }, method: { label: 'Methode' } },
   },
   // The page
-  about: { telegram: 'Nachricht von deinem eigenen Bot', discord: 'In einen Kanal auf deinem Server', pushover: 'Push aufs Handy über die Pushover-App', gotify: 'Push über deinen eigenen Gotify-Server', matrix: 'In einen Matrix-Raum', webhook: 'Für eigene Skripte und Automationen' },
+  about: { telegram: 'Nachricht von deinem eigenen Bot', discord: 'In einen Kanal auf deinem Server', pushover: 'Push aufs Handy über die Pushover-App', gotify: 'Push über deinen eigenen Gotify-Server', matrix: 'In einen Matrix-Raum', webhook: 'Für eigene Skripte und Automationen', browser: 'Benachrichtigung auf diesem Gerät, solange das Panel offen ist' },
   status: { on: 'An', events: { zero: 'Meldet keine Ereignisse', one: 'Meldet {count} Ereignis', other: 'Meldet {count} Ereignisse' } },
   switch: 'Über {service} melden',
   switchOnFirst: 'Schalte den Dienst ein, dann kannst du die Zugangsdaten eintragen und testen.',
+  // Notifications of the browser itself
+  browser: {
+    name: 'Dieser Browser', switch: 'In diesem Browser benachrichtigen',
+    hint: 'Das Panel muss in einem Tab offen bleiben, gern im Hintergrund. Neue Ereignisse kommen dann innerhalb von etwa einer Minute an. Die Auswahl gilt nur für diesen Browser und wird sofort gespeichert.',
+    check: 'Benachrichtigungen prüfen', checkHint: 'Wenn nichts erscheint, schau in die Benachrichtigungseinstellungen deines Systems, zum Beispiel nach „Nicht stören“.', show: 'Test anzeigen',
+    test: 'Benachrichtigungen funktionieren in diesem Browser.', many: { one: '{count} neues Ereignis. Klick öffnet das Protokoll.', other: '{count} neue Ereignisse. Klick öffnet das Protokoll.' },
+    problem: {
+      insecure: 'Browser erlauben Benachrichtigungen nur auf einer sicheren Seite. Öffne das Panel mit https://.',
+      unsupported: 'Dieser Browser kann aus einer offenen Seite heraus nichts anzeigen. Auf den meisten Handys ist das so. Nimm dort Telegram, Discord oder Pushover.',
+      blocked: 'Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Website-Einstellungen deines Browsers und lade das Panel neu. Bietet der Browser das nicht an, liegt es vielleicht an einem privaten Fenster oder der Zertifikatswarnung.',
+      dismissed: 'Der Browser hat keine Antwort bekommen. Schalte es noch einmal ein und wähle „Zulassen“.',
+    },
+  },
   guide: {
     title: 'So richtest du {service} ein',
     telegram: [

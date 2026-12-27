@@ -8,6 +8,7 @@ import { loader, wave } from './shapes.js';
 import { applyColors, applyStoredColors, onColors } from './color.js';
 import { logo, showTabIcon, uploadedLogo } from './logo.js';
 import { pref } from './prefs.js';
+import { watchEvents } from './browser-alerts.js';
 import overview from './pages/overview.js';
 import channels from './pages/channels.js';
 import drops from './pages/drops.js';
@@ -150,5 +151,5 @@ $app.replaceChildren(h('div', { class: 'splash' }, pref('logo') && logo({ image:
     if (me.logged_in) await start(); else login($app, start);
   } catch (e) { if (e.status !== 401) $app.replaceChildren(h('div', { class: 'splash' }, h('p', {}, t('common.error.unreachable')), button(t('common.action.retry'), { icon: 'restart_alt', onclick: () => location.reload() }))); }
 })();
-setInterval(refresh, 5000);
+setInterval(refresh, 5000); watchEvents();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

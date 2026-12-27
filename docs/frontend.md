@@ -27,6 +27,7 @@ The panel is plain HTML, CSS and JavaScript modules in `webui/static`, without a
 | `logo.js` | The little miner and uploaded logos, icon of the browser tab. |
 | `color.js` | Color scheme from one seed color. |
 | `charts.js` | Source bar, points per day, points history, tables. |
+| `browser-alerts.js` | Notifications of this browser while the panel is open. Asks `/api/events` by itself, also in the background, the choice is in `pref()`. |
 | `channel-sheet.js` | Details of a channel, also the history card on the overview. |
 | `navigation.js` | `jumpTo()` a part of a page, `listDetail()` for pages with a list on the left. |
 | `pages/*.js` | One file per page. |
@@ -57,7 +58,7 @@ Addresses: `#overview #channels #drops #bets #rules #alerts #log #system`, parts
 | bets | `results`, `strategy`, `stake`, `timing`, `filter` |
 | drops | `open`, `hunt` |
 | rules | `priority`, `collect` |
-| alerts | `telegram`, `discord`, `pushover`, `gotify`, `matrix`, `webhook` |
+| alerts | `telegram`, `discord`, `pushover`, `gotify`, `matrix`, `webhook`, `browser` |
 | system | `health`, `appearance`, `account`, `backup`, `logs`, `more` |
 
 `#rules/collect/claim_drops` leads to a single setting. The German addresses of earlier versions are redirected in `app.js` (`OLD_PAGES`, `OLD_PARTS`).
