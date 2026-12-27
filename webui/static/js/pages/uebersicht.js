@@ -25,6 +25,7 @@ const RUHE = {
   login: ['key', 'Wartet auf deine Anmeldung', 'Sobald du den Code bei Twitch eingegeben hast, belegt der Miner hier seine zwei Plätze.'], error: ['error', 'Gerade wird nichts geschaut', 'Der Miner startet, sobald die Einstellungen stimmen.'],
   paused: ['pause', 'Gestoppt', 'Kein Kanal wird geschaut, es kommen keine Punkte dazu.'], offline: ['cloud_off', 'Keine Verbindung zum Miner', ''],
   niemand: ['tv_off', 'Gerade ist niemand live', 'Beide Plätze sind frei. Sobald ein Kanal startet, erscheint er hier.'], wahl: ['', 'Der Miner wählt gerade aus', ''],
+  abgelehnt: ['key', 'Gerade wird nichts geschaut', 'Der Miner wartet, bis du dich neu bei Twitch anmeldest.'],
   neu: ['live_tv', 'Hier stehen bald deine zwei Kanäle', 'Twitch zählt höchstens zwei Streams gleichzeitig. Hier siehst du, wer die beiden Plätze hat, warum, und was es bringt.'],
 };
 const ruhigeBewegung = matchMedia('(prefers-reduced-motion: reduce)');
@@ -87,7 +88,7 @@ const wartend = () => { const an = new Set((S.state.slots ?? []).map((s) => s.na
 const freitext = () => { const n = wartend(); return n ? `${n > 1 ? `${nf.format(n)} weitere Kanäle sind` : 'Ein weiterer Kanal ist'} live. Der Miner wählt gleich aus.` : 'Gerade ist kein weiterer Kanal live. Der nächste, der startet, rückt hier nach.'; };
 let belegung = [null, null];
 function zeigePlaetze() {
-  const st = S.state, box = el.plaetze, lage = !S.saved.username ? 'neu' : st.status !== 'running' || st.slots?.length ? st.status : wartend() ? 'wahl' : 'niemand';
+  const st = S.state, box = el.plaetze, lage = !S.saved.username ? 'neu' : st.login_problem && st.status === 'running' && !st.slots?.length ? 'abgelehnt' : st.status !== 'running' || st.slots?.length ? st.status : wartend() ? 'wahl' : 'niemand';
   if (lage !== 'running') {
     belegung = [null, null]; box.classList.add('ue-ruht');
     const [i, titel, text] = RUHE[lage] ?? RUHE.offline, seit = lage === 'offline' && st.heartbeat ? `Zuletzt gemeldet: ${vorZeit(st.heartbeat, jetzt())}. Was er gerade schaut, ist unbekannt.` : lage === 'wahl' ? `${nf.format(wartend())} ${wartend() > 1 ? 'Kanäle sind' : 'Kanal ist'} live. Gleich siehst du hier, wer die zwei Plätze bekommt.` : text;

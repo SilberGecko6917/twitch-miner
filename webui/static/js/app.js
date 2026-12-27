@@ -56,7 +56,7 @@ function leiste() {
   sparleiste.hidden = !n; $app.classList.toggle('mit-leiste', n > 0);
 }
 function zeigeStatus() {
-  const st = S.state, neu = !S.saved.username && st.status === 'error', [text, ton] = neu ? ['Einrichten', 'warn'] : T.status[st.status] ?? T.status.offline, pause = st.status === 'paused';
+  const st = S.state, neu = !S.saved.username && st.status === 'error', [text, ton] = neu ? ['Einrichten', 'warn'] : st.login_problem && st.status === 'running' ? ['Anmeldung nötig', 'bad'] : T.status[st.status] ?? T.status.offline, pause = st.status === 'paused';
   wenn(status, [text, pause], () => {
     if (pause) return knopf('Starten', { icon: 'play_arrow', art: 'voll', onclick: () => steuern('start', 'Der Miner startet.') });
     const pfeil = iconknopf('expand_more', 'Miner steuern', { art: 'tonal', klasse: 'spalt-rechts', 'aria-haspopup': 'menu', onclick: () => menue(pfeil, [{ text: 'Neu starten', icon: 'restart_alt', onclick: neustart }, { text: 'Stoppen', icon: 'stop', gefahr: true, onclick: stopp }]) });

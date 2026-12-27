@@ -103,7 +103,7 @@ export function formular(titel, text, felder, aktion, senden, { gefahr = false }
   return oeffnen(box);
 }
 export const passwortfeld = (name, text, ac = 'current-password') => h('label', { class: 'feld breit' }, h('span', {}, text), h('input', { name, type: 'password', autocomplete: ac, required: true, minLength: ac === 'new-password' ? 10 : 0 }));
-/** Blatt von unten (Handy) oder von rechts (ab 600px). bauen(schliessen) liefert den Inhalt. Gibt { box, schliessen } zurück. */
+/** Blatt von unten (Handy) oder von rechts (ab 840px). bauen(schliessen) liefert den Inhalt. Gibt { box, schliessen } zurück. */
 export function blatt(titel, bauen, { klasse = '', onclose } = {}) {
   const schliessen = () => { if (!box.open || box.classList.contains('geht')) return; box.classList.add('geht'); setTimeout(() => box.close(), 200); };
   const box = h('dialog', { class: `blatt ${klasse}`, 'aria-label': titel, oncancel: (e) => { e.preventDefault(); schliessen(); } },

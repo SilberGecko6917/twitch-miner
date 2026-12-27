@@ -75,3 +75,4 @@
 /* --- Kanaldetails --- */
 .kb-kopf { display: flex; align-items: center; gap: 20px; padding: 0 8px; } .kb-wer { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; } .kb-konto { padding: 0 8px; } .kb-konto b { font: var(--display-s); font-variation-settings: 'ROND' 100; } .kb-aktionen { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px; } .kanalblatt .blatt-inhalt > div:empty { display: none; }
 .kb-teil { --dia-grund: var(--md-surface-container); display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--r-l2); background: var(--md-surface-container); } .kb-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; } .kb-zeile > .gruppe { flex: 1; } .kb-zeile > .gruppe > button { flex: 1; padding: 0 6px; } .kb-summe b { font: var(--headline-s); font-variation-settings: 'ROND' 100; }
+.kb-teil > div:empty { display: none; }

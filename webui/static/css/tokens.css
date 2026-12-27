@@ -3,7 +3,7 @@
    Die Werte hier sind nur der Zustand, bevor das Skript gelaufen ist. */
 :root {
   color-scheme: dark light;
-  --md-surface: #110b1a; --md-on-surface: #eadcfe; --md-surface-container: #1e162b; --md-primary: #e0cbff;
+  --md-surface: #110b1a; --md-on-surface: #eee0ff; --md-surface-container: #1e162b; --md-primary: #e0cbff;
 
   /* Schrift: Google Sans Flex. ROND macht große Schrift runder, wie in Android 16. */
   --font: 'Google Sans Flex', 'Google Sans', Roboto, system-ui, sans-serif;

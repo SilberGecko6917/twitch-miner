@@ -52,7 +52,7 @@
 .wett-verlauf { display: grid; gap: 12px; min-width: 0; } .wett-mehr { justify-self: center; }
 .wett-ausgang { width: 40px; height: 40px; margin: 0; } .wett-ausgang > .icon { width: 20px; height: 20px; } .wett-ausgang > svg:first-child { fill: var(--g); } .wett-ausgang { color: var(--t); }
 .w-WIN { --g: var(--gut-flaeche); --t: var(--auf-gut-flaeche); } .w-LOSE { --g: var(--md-error-container); --t: var(--md-on-error-container); } .w-REFUND { --g: var(--md-surface-container-highest); --t: var(--md-on-surface-variant); }
-.wette > .hinten { align-self: start; } .wett-gewinn { display: grid; justify-items: end; font: var(--body-s); white-space: nowrap; } .wett-gewinn b { font: var(--title-m); font-variant-numeric: tabular-nums; } .wett-gewinn span { color: var(--md-on-surface-variant); }
+.wette > .hinten { align-self: start; } .wett-gewinn { display: grid; justify-items: end; font: var(--body-s); white-space: nowrap; } .wett-gewinn b { font: var(--title-m); } .wett-gewinn span { color: var(--md-on-surface-variant); }
 /* Null ist die Mitte: Gewinne nach rechts, Verluste nach links */
 .wett-waage { position: relative; width: 112px; height: 12px; border-radius: 6px; background: linear-gradient(var(--md-outline), var(--md-outline)) center / 2px 100% no-repeat, var(--md-surface-container-highest); } .wett-waage i { position: absolute; inset: 0 auto 0 calc(50% + 1px); width: calc(var(--anteil) * 50% - 1px); min-width: 3px; border-radius: 2px 6px 6px 2px; background: currentColor; } .wett-waage.minus i { left: auto; right: calc(50% + 1px); border-radius: 6px 2px 2px 6px; } .wett-kanal .wett-gewinn { min-width: 5.5rem; }
 @container seite (width < 420px) { .wett-waage { width: 64px; } }
