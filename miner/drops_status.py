@@ -14,6 +14,7 @@ New finds are reported once. If Twitch is down, the last status stays.
 Started in run.py.
 """
 import copy
+import json
 import logging
 import re
 import textwrap
@@ -38,6 +39,7 @@ NOT_A_CHANNEL = {"drops", "directory", "downloads", "inventory", "settings", "tu
 # "... in the following Categories: A, B, C" or "Participating categories include: A, B, C"
 CATEGORIES = re.compile(r"categor(?:y|ies)(?:\s+include)?\s*:\s*([^\n]+)", re.I)
 WARN = 6 * 3600  # seconds between two warnings that Twitch refuses the request for the session
+TRACE = 1_000_000  # bytes, after that the trace starts over and the old one is kept once
 # What twitch.tv itself asks for the progress of the drop on the channel you are watching
 SESSION = {"operationName": "DropCurrentSessionContext", "extensions": {"persistedQuery": {
     "version": 1, "sha256Hash": "4d06b702d25d652afb9ef835d2a550031f1cf762b193523a92166f40ea3d142b"}}}
@@ -200,16 +202,32 @@ class DropsStatus:
         """Asks how far the drops are that are being watched right now. Without an answer the last number stays."""
         watched = {s["name"] for s in self.run.state.data.get("slots", [])}
         for s in list(miner.streamers):
-            if s.username not in watched or not drops_filter.running(s):
+            if s.username not in watched or not (drops_filter.running(s) or s.guest):
                 continue
             response = miner.twitch.post_gql_request(
                 {**copy.deepcopy(SESSION), "variables": {"channelID": str(s.channel_id), "channelLogin": ""}}) or {}
             session = ((response.get("data") or {}).get("currentUser") or {}).get("dropCurrentSession") or {}
             if session.get("dropID") and session.get("currentMinutesWatched") is not None:
-                drops_filter.set_session(session["dropID"], session["currentMinutesWatched"])
+                drops_filter.set_session(session["dropID"], session["currentMinutesWatched"], session.get("requiredMinutesWatched"))
             elif response.get("errors") and time.time() - self.warned > WARN:
                 self.warned = time.time()
                 logger.warning(f"Drops status: Twitch refuses the request for the progress ({str(response['errors'])[:200]})")
+            self.trace(miner, s, session, bool(response.get("errors")))
+
+    def trace(self, miner, streamer, session, refused):
+        """Notes in runtime/drop_trace.jsonl what Twitch counts next to what the miner did, to look into missing minutes."""
+        states = getattr(getattr(miner.twitch, "hls", None), "states", {})
+        row = {"t": round(time.time()), "channel": streamer.username, "watched": round(streamer.stream.minute_watched, 1),
+               "drop": session.get("dropID"), "minutes": session.get("currentMinutesWatched"),
+               "goal": session.get("requiredMinutesWatched"), "refused": refused,
+               "open": [[d["id"], d["name"], drops_filter.minutes(d), d["requiredMinutesWatched"]]
+                        for _, drops in drops_filter.running(streamer) for d in drops],
+               "segments": {n: [p.segments_requested, "light" if p.light else "full", p.failures] for n, p in list(states.items())}}
+        file = self.run.RUNTIME / "drop_trace.jsonl"
+        if file.exists() and file.stat().st_size > TRACE:
+            file.replace(file.with_suffix(".old.jsonl"))
+        with file.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def completed(self):
         """Ids of the campaigns whose reward is earned."""

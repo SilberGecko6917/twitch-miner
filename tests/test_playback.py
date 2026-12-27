@@ -121,6 +121,43 @@ watch(150)
 assert sessions[0] == 3, sessions
 print("OK an expired session is renewed")
 
+# --- Only one full playback while a drop is being watched ----------------
+from hls_playback import HLSPlayback  # noqa: E402
+
+
+class Twitch2:
+    running, user_agent = True, "UA"
+
+    def post_gql_request(self, data):
+        return post("gql", timeout=1).json()
+
+
+def full(*names):
+    """Watches both channels for two minutes like the watch loop does. Returns the segments per channel."""
+    twitch, counts = Twitch2(), {}
+    hls, channels = HLSPlayback(twitch), [channel("drop", "b1"), channel("points", "b2")]
+    Streamer.drops_condition = lambda self: self.username in names
+    for _ in range(6):
+        for s in channels:
+            assert hls.watch(s)
+            real_sleep(10 / SPEED)
+    counts = {n: state.segments_requested for n, state in hls.states.items()}
+    twitch.running = False
+    real_sleep(0.5)
+    return counts
+
+
+original = Streamer.drops_condition
+counts = full("drop")
+assert counts["drop"] > 50 and counts["points"] <= 10, counts
+print(f"OK next to a drop the other channel only requests the newest segment ({counts})")
+counts = full("points")
+assert counts["points"] > 50 and counts["drop"] < 35, counts  # full until the drop channel was known
+counts = full()
+assert min(counts.values()) > 50, counts
+print(f"OK without a drop both channels play in full ({counts})")
+Streamer.drops_condition = original
+
 s = channel("streak", "b1")
 s.set_online()
 assert s.stream.watch_streak_missing

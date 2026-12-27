@@ -67,7 +67,7 @@ _campaigns = {}         # channel -> campaigns within reach, as Twitch sends the
 _listed = {}            # channel -> ids of all campaigns it takes part in
 _answered = {}          # channel -> when Twitch last answered
 _inventory = {}         # drop -> minutes according to the inventory (drops_status.py)
-_session = {}           # drop -> minutes Twitch counts while it is being watched (drops_status.py)
+_session = {}           # drop -> (minutes, goal) Twitch counts while it is being watched (drops_status.py)
 _query = 0              # which of the QUERIES Twitch accepts
 _warned = _saved = 0
 hunter = None           # set by drop_hunter.py: streamer -> may it have the slot?
@@ -111,8 +111,13 @@ def minutes(drop):
 def progress(drop):
     """Progress for the panel and for "does it move at all?". None if Twitch names none, 0 is a real 0.
     Whether a drop is still open does not depend on the session: a full drop keeps its slot until it is claimed."""
-    session = _session.get(drop.get("id"))
-    return max(minutes(drop), session) if session is not None else minutes(drop) or None
+    goal, known = drop["requiredMinutesWatched"], [m for m in [minutes(drop)] if m]
+    if drop.get("id") in _session:
+        watched, target = _session[drop["id"]]
+        # A session with another goal seems to count on across several rewards (seen: 914 for a reward of
+        # 20 minutes). Then only the missing minutes mean something
+        known.append(watched if not target or target == goal else goal - (target - watched))
+    return max((m for m in known if 0 <= m <= goal), default=None)  # anything else is not about this drop
 
 
 def _obtainable(drop):
@@ -165,6 +170,8 @@ def _stuck(campaign, drops, watched):
     total = sum(progress(d) or 0 for d in drops)
     entry = _patience.setdefault(campaign["id"], [total, len(open_drops), 0, now])
     # Fewer minutes than before are no movement: after a restart only the inventory is still missing
+    if entry[0] > sum(d["requiredMinutesWatched"] for d in drops):
+        entry[0] = total  # an impossible number from an earlier version
     if total > entry[0] or len(open_drops) != entry[1]:
         entry[:] = [max(total, entry[0]), len(open_drops), 0, now]
     elif watched > 0:
@@ -307,10 +314,10 @@ def set_progress(progress):
         _inventory.update(progress)
 
 
-def set_session(drop, watched):
+def set_session(drop, watched, goal=None):
     """Takes over what Twitch counts for the drop that is being watched right now."""
     with _lock:
-        _session[drop] = watched
+        _session[drop] = watched, goal
 
 
 def received(names):

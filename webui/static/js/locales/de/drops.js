@@ -12,7 +12,7 @@ export default {
   now: {
     title: 'Wird gerade geschaut', text: 'Für Drops nimmt der Miner höchstens einen Platz, der andere bleibt für Punkte frei.',
     campaign: 'Aktion „{campaign}“', campaignIn: 'Aktion „{campaign}“ in {game}', next: 'Danach in dieser Aktion',
-    hidden: 'Twitch nennt für diesen Drop gerade keinen Stand.', hiddenSince: 'Twitch nennt für diesen Drop gerade keinen Stand. Der Miner schaut diesen Stream seit {time}, davon zählt Twitch vielleicht nur einen Teil.', estimated: 'Grob geschätzt aus der Zeit in diesem Stream. Twitch nennt gerade keinen Stand.',
+    hidden: 'Twitch nennt für diesen Drop gerade keinen Stand.', hiddenSince: 'Twitch nennt für diesen Drop gerade keinen Stand. Der Miner schaut diesen Stream seit {time}, davon zählt Twitch vielleicht nur einen Teil.', estimated: 'Grob geschätzt aus der Zeit, die der Miner zugeschaut hat. Twitch nennt gerade keinen Stand.',
     notRunning: 'Der Miner läuft gerade nicht.', notRunningBefore: 'Der Miner läuft gerade nicht. Diese Aktionen gab es zuletzt.',
     noSlot: 'Gerade bekommt keine Aktion einen Platz. Meist gehen dann Regeln vor, die im Vorrang weiter oben stehen.', toPriority: 'Zum Vorrang', noneLive: 'Gerade läuft auf keinem deiner Kanäle eine Aktion.',
   },

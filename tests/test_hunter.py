@@ -187,7 +187,7 @@ scene(mine)
 seen = play(5)
 assert set(seen) == {"lists_it", "mine1", "mine2"} and seen["lists_it"] >= 4 and seen["mine1"] == 5, seen
 s = next(x for x in slots.slots() if x["name"] == "lists_it")
-assert s["guest"] is True and s["reason"] == "drops" and s["drop"] == {"campaign": "Campaign ball", "name": "Prize ball", "required": 20, "minutes": int(hunter.hunt("ball")["minutes"])}, s
+assert s["guest"] is True and s["reason"] == "drops" and s["drop"] == {"campaign": "Campaign ball", "name": "Prize ball", "required": 20, "minutes": int(hunter.hunt("ball")["minutes"]), "guess": True}, s
 h = hunt("ball")
 assert h == {"state": "watching", "channel": "lists_it", "minutes": h["minutes"], "until": None} and 3 <= h["minutes"] <= 5, h
 state = mc.read_json(str(run.STATE))
@@ -238,6 +238,32 @@ run.state.write()
 book.update(mc.read_json(str(run.STATE)), "Europe/Berlin")
 assert book.rows(None)[0]["big_fr"] == {"watch": [20, 2], "claim": [50, 1]} and book.now["guests"] == []
 ok("guest points are booked and marked, following the channel later does not count anything twice")
+
+# --- Twitch names the progress --------------------------------------------
+world = World()
+world.campaigns = {"named": {"game": "Chess", "minutes": [20]}}
+world.rewards = [{**world.reward("named", 20, categories=["Chess"]), "rewards": [{**world.reward("named", 20)["rewards"][0], "name": "Drop named 20"}]}]
+world.live = {f"n{i}": {"game": "Chess", "viewers": 100 - i, "campaigns": ["named"]} for i in range(4)}
+scene()
+counted = [0]
+
+
+def slowly(until):
+    """Twitch counts every second minute, until it stops."""
+    def each(seen):
+        counted[0] = min(until, sum(seen.values()) / 2)
+        df.set_session("d-named-20", int(counted[0]), 20)
+    return each
+
+
+seen = play(36, slowly(17))
+assert set(seen) == {"n0"} and hunter.streamer.username == "n0", (seen, messages)
+ok("as long as the progress moves, the hunter stays, even far beyond the required minutes")
+seen = play(9, lambda seen: df.set_session("d-named-20", 17, 20))
+assert "n1" in seen and any("Twitch stopped counting on n0 at 17 minutes" in m[1] for m in messages), (seen, messages)
+seen = play(9, lambda seen: df.set_session("d-named-20", 17, 20))
+assert "n2" in seen, (seen, messages)
+ok("if the progress stands still for 8 minutes, another channel gets its turn")
 
 # --- Not a word about it: three channels, then a break --------------------
 world = World()
@@ -354,6 +380,7 @@ hunted = lambda: next(x["drop"]["minutes"] for x in slots.slots() if x["name"] =
 assert hunted() == int(hunter.hunt("g1")["minutes"]) != 1
 df.set_session("d-g1-30", 1)
 assert hunted() == 1, "what Twitch counts goes before the hunter's own count"
+df._session.clear()
 play(60)
 world.live["sim1"]["campaigns"] = world.live["sim2"]["campaigns"] = ["paid"]  # complete: Twitch no longer lists it
 play(6)

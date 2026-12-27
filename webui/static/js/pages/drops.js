@@ -64,7 +64,7 @@ function hero(d) {
   const next = data.active.filter((a) => a.campaign === d.campaign && !sameDrop(a, d)).sort((a, b) => a.required - b.required);
   const box = h('div', { class: 'drop-progress' }), text = h('b'), hidden = h('p'), bar = wave(0, { text: t('drops.progressOf', { name: d.name }) }), face = avatar(d.channel, { image: d.avatar ?? findChannel(d.channel)?.avatar, streak: findChannel(d.channel)?.streak });
   live.push(() => {
-    const slot = S.state.slots?.find((s) => s.name === d.channel), minutes = slot ? watchedMinutes(slot) : 0, p = dropProgress(d.counted ? { ...d, minutes: slot?.drop?.minutes ?? 0 } : d, slot);
+    const slot = S.state.slots?.find((s) => s.name === d.channel), minutes = slot ? watchedMinutes(slot) : 0, p = dropProgress(d.counted ? { ...d, minutes: slot?.drop?.minutes ?? 0, guess: slot?.drop?.guess ?? d.guess } : d, slot);
     patch(box, [Boolean(p), p?.estimated], () => (!p ? hidden : [h('p', {}, text), bar, p.estimated && h('p', { class: 'drop-estimate' }, t('drops.now.estimated'))]));
     if (p) { text.textContent = p.text; bar.set(p.share); } else hidden.textContent = minutes >= 1 ? t('drops.now.hiddenSince', { time: duration(minutes * 60) }) : t('drops.now.hidden');
     face.set({ image: slot?.avatar ?? findChannel(d.channel)?.avatar, streak: findChannel(d.channel)?.streak });
@@ -165,8 +165,8 @@ function huntLine(a, state) {
   if (state !== 'watching') return line;
   const bar = wave(0, { text: t('drops.progressOf', { name: a.reward }) }), text2 = h('b');
   openLive.push(() => {
-    const slot = S.state.slots?.find((s) => s.name === channel && s.drop?.name === a.reward), p = dropProgress({ required: a.required, minutes: slot?.drop.minutes ?? a.hunt.minutes ?? 0 });
-    text2.textContent = p.text; bar.set(p.share);
+    const slot = S.state.slots?.find((s) => s.name === channel && s.drop?.name === a.reward), p = dropProgress({ required: a.required, minutes: slot?.drop.minutes ?? a.hunt.minutes ?? 0, guess: slot?.drop.guess ?? true });
+    text2.textContent = p?.text ?? t('drops.now.hidden'); bar.hidden = !p; if (p) bar.set(p.share);
   });
   line.append(text2);
   return [line, bar];

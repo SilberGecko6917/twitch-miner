@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 # From https://github.com/bobrik322/Twitch-Channel-Points-Miner-v2 (commit d1d06bd, GPL-3.0).
 # Changed in December 2026: adapted to version 2.0.7 of the miner, the library is only imported when
-# needed, channels whose playback is refused sit out for a while (blocked).
+# needed, channels whose playback is refused sit out for a while (blocked), only one full playback
+# while a drop is being watched.
 """
 Simulated HLS playback of the watched streams.
 
@@ -14,6 +15,10 @@ on a background thread and sends a HEAD request for each segment it hasn't reque
 yet, so no audio or video is downloaded. The signed playlist URL is resolved once per
 broadcast (instead of a PlaybackAccessToken request every 20 seconds) and re-resolved
 when it expires.
+
+Twitch only credits Drops on one channel at a time. While one channel is watched for a drop, the other
+slot must not look like a full playback as well, otherwise it can take the minutes. It then only requests
+the newest segment every 20 seconds, as the miner did before October 2026. That is enough for points.
 """
 
 import copy
@@ -123,6 +128,8 @@ class StreamState(object):
         "refused",
         "stalled",
         "segments_requested",
+        "drop",
+        "light",
         "lock",
     ]
 
@@ -139,6 +146,8 @@ class StreamState(object):
         self.refused = False  # Twitch answered, but refused
         self.stalled = False
         self.segments_requested = 0
+        self.drop = False  # watched for a drop
+        self.light = False  # only the newest segment, because another channel is watched for a drop
         self.lock = threading.Lock()
 
     def reset_playlist(self):
@@ -163,6 +172,11 @@ class HLSPlayback(object):
         """
         state = self.__state(streamer)
         state.last_requested = time.time()
+        state.drop = streamer.drops_condition() is True  # true for one channel at most, see drops_filter.py
+        with self.lock:
+            state.light = not state.drop and any(
+                other.drop and time.time() - other.last_requested <= ACTIVE_TIMEOUT
+                for other in self.states.values() if other is not state)
         self.__ensure_thread()
         with state.lock:
             self.__poll(state)
@@ -233,7 +247,7 @@ class HLSPlayback(object):
                 active = [
                     state
                     for state in self.states.values()
-                    if now - state.last_requested <= ACTIVE_TIMEOUT
+                    if now - state.last_requested <= ACTIVE_TIMEOUT and not state.light
                 ]
             for state in active:
                 if not self.twitch.running:
@@ -353,9 +367,10 @@ class HLSPlayback(object):
 
         new_segments = [s for s in segments if s not in state.seen_segments]
         # On the first poll of a stream only request the most recent segments
-        for segment in new_segments[:-MAX_SEGMENTS_PER_POLL]:
+        most = 1 if state.light else MAX_SEGMENTS_PER_POLL
+        for segment in new_segments[:-most]:
             state.seen_segments[segment] = True
-        for segment in new_segments[-MAX_SEGMENTS_PER_POLL:]:
+        for segment in new_segments[-most:]:
             segment_response = self.session.head(
                 segment,
                 headers={"User-Agent": self.twitch.user_agent},
@@ -378,7 +393,7 @@ class HLSPlayback(object):
                 state.seen_segments.popitem(last=False)
 
         logger.debug(
-            f"Requested {len(new_segments)} new segments of {state.username} "
+            f"Requested {min(len(new_segments), most)} new segments of {state.username} "
             f"({len(segments)} in playlist, {state.segments_requested} total)"
         )
         return True
