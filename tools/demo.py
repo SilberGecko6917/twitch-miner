@@ -510,7 +510,7 @@ class World:
         for s in self.slots:
             c, drop = s["channel"], None
             if s.get("guest"):
-                drop = {"campaign": AVAILABLE[0][2], "name": AVAILABLE[0][3], "required": AVAILABLE[0][5], "minutes": int(s["minutes"])}
+                drop = {"campaign": AVAILABLE[0][2], "name": AVAILABLE[0][3], "required": AVAILABLE[0][5], "minutes": int(s["minutes"]), "guess": True}
             elif s["reason"] == "drops":
                 drop = {"campaign": CAMPAIGNS[0][0], "name": "Moss Cloak", "required": 120, "minutes": None}
             out.append({"name": c.name, "title": c.title, "game": c.game, "viewers": c.viewers, "since": s["since"],

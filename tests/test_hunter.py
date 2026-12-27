@@ -187,7 +187,7 @@ scene(mine)
 seen = play(5)
 assert set(seen) == {"lists_it", "mine1", "mine2"} and seen["lists_it"] >= 4 and seen["mine1"] == 5, seen
 s = next(x for x in slots.slots() if x["name"] == "lists_it")
-assert s["guest"] is True and s["reason"] == "drops" and s["drop"] == {"campaign": "Campaign ball", "name": "Prize ball", "required": 20, "minutes": int(hunter.hunt("ball")["minutes"])}, s
+assert s["guest"] is True and s["reason"] == "drops" and s["drop"] == {"campaign": "Campaign ball", "name": "Prize ball", "required": 20, "minutes": int(hunter.hunt("ball")["minutes"]), "guess": True}, s
 h = hunt("ball")
 assert h == {"state": "watching", "channel": "lists_it", "minutes": h["minutes"], "until": None} and 3 <= h["minutes"] <= 5, h
 state = mc.read_json(str(run.STATE))
