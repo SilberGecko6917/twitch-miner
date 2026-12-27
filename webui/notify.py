@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 import requests
 
+import discord_card
 from messages import Message
 
 TITLE = "Twitch Channel Points Miner"
@@ -18,7 +19,7 @@ def _telegram(v, text):
 
 
 def _discord(v, text):
-    return _post(v["webhook_api"], data={"content": text, "username": TITLE})
+    return discord_card.deliver(v["webhook_api"], discord_card.simple(text), text, timeout=10)
 
 
 def _webhook(v, text):

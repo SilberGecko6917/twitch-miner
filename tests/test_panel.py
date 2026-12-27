@@ -147,7 +147,7 @@ sent = []
 panel.notify.requests.post = lambda url, **kw: sent.append(kw) or Reply()
 for lang, word in (("de", "Testnachricht"), ("en", "Test message")):
     response = web.post("/api/notify/discord/test", json={"webhook_api": "https://example.com/x", "events": []}, headers={**HEAD, "X-Miner-Lang": lang}, base_url="https://localhost")
-    assert response.status_code == 200 and word in sent.pop()["data"]["content"], response.data
+    assert response.status_code == 200 and word in json.dumps(sent.pop()["json"]), response.data
 Reply.status_code = 404
 response = web.post("/api/notify/discord/test", json={"webhook_api": "https://example.com/x", "events": []}, headers=HEAD, base_url="https://localhost")
 assert response.status_code == 502 and "error 404" in response.get_json()["error"]

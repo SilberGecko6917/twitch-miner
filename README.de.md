@@ -22,7 +22,7 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 - Findet Kanäle für Belohnungen selbst, auch solche, denen du nicht folgst
 - Regeln für Vorrang, Drops, Raids und Wetten, auch einzeln je Kanal
 - Neue Kanäle, denen du folgst, kommen ohne Neustart dazu
-- Meldungen über Telegram, Discord, Pushover, Gotify, Matrix oder Webhook
+- Meldungen über Telegram, Discord, Pushover, Gotify, Matrix oder Webhook. In Discord kommen sie als Karten mit Profilbild und Stream-Titel, in der Sprache, die im Panel eingestellt ist (bei „Wie das Gerät“ auf Englisch)
 
 > **Bevor du anfängst:** Solche Automatik kann gegen die Regeln von Twitch verstoßen. Im schlimmsten Fall sperrt Twitch dein Konto. Du benutzt das auf eigenes Risiko.
 
