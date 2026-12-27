@@ -2,7 +2,7 @@
 """Starts the miner with the settings from config/settings.json: python run.py
 
 It also loads the extensions (drops_filter, streak_store, slots, channel_sync, drops_status, drop_hunter,
-images, streak_counts, health, alerts). They hook into the library without changing it.
+images, streak_counts, streak_rescue, health, alerts). They hook into the library without changing it.
 
 All settings are changed in the panel, not here. Whatever works without a restart is applied right
 after saving (apply_live). Start, stop and restart come through config/control.json; the current
@@ -31,6 +31,7 @@ import health
 import images
 import slots
 import streak_counts
+import streak_rescue
 import streak_store  # noqa: F401  do not chase streaks again after a restart
 from TwitchChannelPointsMiner import TwitchChannelPointsMiner
 from TwitchChannelPointsMiner.classes.Chat import ChatPresence, ThreadChat
@@ -664,7 +665,7 @@ def main():
     drop_hunter.start(module, drops)
     checkup = health.start(module, drops)
     images.start(module)
-    streak_counts.start(module)
+    streak_rescue.start(module, streak_counts.start(module))
     try:
         # run() instead of mine(): mine() does not pass on followers_order
         miner.run(**targets)

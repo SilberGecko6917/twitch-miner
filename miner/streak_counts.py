@@ -32,7 +32,7 @@ _later = {}  # channel -> not before this time, after an error
 
 
 def _load():
-    """Channel -> {count, state, bonus, missed, expires_at, at}"""
+    """Channel -> {count, state, bonus, missed, missed_streams, expires_at, at}"""
     data = mc.read_json(str(FILE), {})
     return {n: e for n, e in data.items() if isinstance(e, dict) and "count" in e} if isinstance(data, dict) else {}
 
@@ -44,6 +44,12 @@ def get(name):
     """What the panel shows. None: not known yet."""
     entry = _counts.get(name)
     return entry and {k: entry.get(k) for k in ("count", "state", "bonus", "missed", "expires_at")}
+
+
+def missed(name):
+    """For streak_rescue.py: how long the streak is, when it ends and the ids of every missed stream."""
+    entry = _counts.get(name)
+    return entry and {"count": entry["count"], "expires_at": entry.get("expires_at"), "missed_streams": entry.get("missed_streams") or []}
 
 
 def _number(value):
@@ -60,13 +66,16 @@ def parse(answer):
         return None
     found = channel["self"].get("watchStreakMilestone") or {}
     missed = found.get("missedStreams")  # a list of streams, null if none was missed
+    streams = [[i["id"] for i in (s or {}).get("broadcastIdentifiers") or [] if i and i.get("id")]
+               for s in (missed if isinstance(missed, list) else [])]
     count = _number((found.get("watchStreakMilestone") or {}).get("value")) or 0
     try:
         expires = round(drops_filter.parse_time(found["expiresAt"]).timestamp())
     except (KeyError, TypeError, ValueError, AttributeError):
         expires = None
     return {"count": count, "state": found.get("state") or "NONE", "bonus": _number(found.get("watchStreakCopoBonus")),
-            "missed": len(missed) if isinstance(missed, list) else _number(missed), "expires_at": expires}
+            "missed": len(missed) if isinstance(missed, list) else _number(missed),
+            "missed_streams": [ids for ids in streams if ids], "expires_at": expires}
 
 
 class StreakCounts:
@@ -82,7 +91,9 @@ class StreakCounts:
             if s.guest or not s.channel_id or self.run.retired(name) or _later.get(name, 0) > now:
                 continue
             event = _soon.get(name, now + 1) <= now
-            if not event and entry and now - entry["at"] < REFRESH:
+            # Saved before December 28th, 2026: which streams were missed is not known yet
+            unclear = entry and entry.get("missed") and "missed_streams" not in entry
+            if not event and not unclear and entry and now - entry["at"] < REFRESH:
                 continue
             rank = (not event, entry is not None, not s.is_online, name not in favorites, entry["at"] if entry else 0)
             if best is None or rank < best[0]:
@@ -149,4 +160,6 @@ Streamer.update_history, Streamer.set_offline = update_history, set_offline
 
 
 def start(run):
-    threading.Thread(target=StreakCounts(run).loop, name="Streak counts", daemon=True).start()
+    counts = StreakCounts(run)
+    threading.Thread(target=counts.loop, name="Streak counts", daemon=True).start()
+    return counts

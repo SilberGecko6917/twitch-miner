@@ -39,7 +39,7 @@ NAMES = {"miner": "Miner", "login": "Login", "connection": "Connection", "twitch
 # These cannot work as long as one of the first ones has a problem. One cause, one message
 CAUSES = ("login", "connection", "twitch")
 DEPENDING = ("watching", "points", "drops")
-TASKS = ("Channel sync", "Drops status", "Drop hunter", "Images", "Streak counts")
+TASKS = ("Channel sync", "Drops status", "Drop hunter", "Images", "Streak counts", "Streak rescue")
 
 logger = logging.getLogger("TwitchChannelPointsMiner.health")
 OK, WARNING, ERROR, IDLE = "ok", "warning", "error", "idle"

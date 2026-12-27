@@ -18,6 +18,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 - Shows which two channels are being watched right now and why
 - Points per channel and where they came from: watching, bonus, streak, raid, bets
 - Watch streaks at a glance, with a warning before one is lost and a filter that puts the longest first
+- Missed a stream? The miner makes up for it with a clip or the video within 24 hours, so that the streak stays
 - Drops: what is running, what you can still get and what you already have
 - Finds channels for rewards by itself, even ones you do not follow
 - Rules for priority, drops, raids and bets, also per channel

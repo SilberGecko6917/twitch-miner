@@ -25,9 +25,11 @@ def answer(value="58", state="ACTIVE", bonus=450, missed=None, expires=None):
         "watchStreakThreshold": 60, "watchStreakCopoBonus": bonus, "state": state, "missedStreams": missed, "expiresAt": expires}}}}}
 
 
-assert counts.parse(answer()) == {"count": 58, "state": "ACTIVE", "bonus": 450, "missed": None, "expires_at": None}
-assert counts.parse(answer("0", "NONE", None)) == {"count": 0, "state": "NONE", "bonus": None, "missed": None, "expires_at": None}
-assert counts.parse(answer("14", missed=1, expires="2026-12-27T20:00:00.123456789Z")) == {"count": 14, "state": "ACTIVE", "bonus": 450, "missed": 1, "expires_at": 1798401600}
+assert counts.parse(answer()) == {"count": 58, "state": "ACTIVE", "bonus": 450, "missed": None, "missed_streams": [], "expires_at": None}
+assert counts.parse(answer("0", "NONE", None)) == {"count": 0, "state": "NONE", "bonus": None, "missed": None, "missed_streams": [], "expires_at": None}
+assert counts.parse(answer("14", missed=1, expires="2026-12-27T20:00:00.123456789Z")) == {"count": 14, "state": "ACTIVE", "bonus": 450, "missed": 1, "missed_streams": [], "expires_at": 1798401600}
+parsed = counts.parse(answer("14", missed=[{"broadcastIdentifiers": [{"id": "a"}, {"id": "b"}]}, {"broadcastIdentifiers": None}]))
+assert parsed["missed"] == 2 and parsed["missed_streams"] == [["a", "b"]]
 assert counts.parse({"data": {"channel": {"self": {"watchStreakMilestone": None}}}})["count"] == 0
 for nothing in ({}, None, {"errors": [{"message": "PersistedQueryNotFound"}]}, {"data": None}, {"data": {"channel": None}}, {"data": {"channel": {"self": None}}}, {"error": "Unauthorized"}):
     assert counts.parse(nothing) is None, nothing
