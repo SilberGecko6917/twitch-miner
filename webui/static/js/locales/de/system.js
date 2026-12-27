@@ -9,7 +9,7 @@ export default {
     logs: { title: 'Protokolldateien', text: 'Umfang, Konsole und Zeitzone' }, more: { title: 'Statistik und Sonstiges', text: 'Aufzeichnung, Version, Laufzeit' },
   },
   health: {
-    title: 'Health-Check', text: 'Der Miner prüft sich jede Minute selbst. Hält ein Problem an, bekommst du eine Meldung, und noch eine, wenn es vorbei ist.',
+    title: 'Health-Check', text: 'Der Miner prüft sich jede Minute selbst. Hält ein Problem an, bekommst du eine Meldung, und noch eine, wenn es vorbei ist. Schaut er nicht mehr zu, startet er sich selbst neu, höchstens dreimal am Tag.',
     good: 'Alles funktioniert.', problems: { one: '{count} Sache funktioniert gerade nicht.', other: '{count} Sachen funktionieren gerade nicht.' },
     since: 'Aufgefallen {ago}.', checked: 'Zuletzt geprüft {ago}.',
     waiting: { title: 'Noch kein Ergebnis', text: 'Die erste Prüfung kommt etwa eine Minute nach dem Start.', paused: 'Der Miner ist angehalten. Sobald er wieder läuft, geht die Prüfung weiter.' },

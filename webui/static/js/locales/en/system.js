@@ -9,7 +9,7 @@ export default {
     logs: { title: 'Log files', text: 'Detail, console and time zone' }, more: { title: 'Statistics and more', text: 'Recording, version, uptime' },
   },
   health: {
-    title: 'Health check', text: 'The miner checks itself every minute. If a problem lasts, you get an alert, and another one when it is over.',
+    title: 'Health check', text: 'The miner checks itself every minute. If a problem lasts, you get an alert, and another one when it is over. If it stops watching, it restarts itself, three times a day at most.',
     good: 'Everything works.', problems: { one: '{count} thing does not work right now.', other: '{count} things do not work right now.' },
     since: 'Noticed {ago}.', checked: 'Last checked {ago}.',
     waiting: { title: 'No result yet', text: 'The first check follows about a minute after the start.', paused: 'The miner is stopped. The check continues once it runs again.' },

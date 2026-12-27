@@ -4,7 +4,7 @@ Health check: does everything really work? Looks once a minute at login, connect
 alerts, disk space and background tasks.
 
 The result is in state.json (health), the panel shows it. A problem that lasts is reported once as HEALTH_PROBLEM,
-its end as HEALTH_OK. If the whole miner is gone, the panel reports that instead (webui/watchdog.py).
+its end as HEALTH_OK. If the miner has stopped watching, it is restarted, a few times a day at most. If the whole miner is gone, the panel reports that instead (webui/watchdog.py).
 
 Nothing here asks Twitch anything. The check only looks at what the miner does anyway.
 """
@@ -29,6 +29,9 @@ LOGIN = 5 * 60             # how long the code for signing in may wait
 CONNECTION = 5 * 60
 REQUESTS, FAILURES = 5 * 60, 3  # Twitch counts as down after this time and at least so many failed requests
 WATCHING = 10 * 60
+RESTART_AFTER = 20 * 60    # without any stream for this long, although channels are live, the miner is restarted
+RESTARTS, RESTARTS_WITHIN = 3, 86400  # more do not help, then the reason is somewhere else
+RESTART_PAUSE = 60 * 60    # between two of these restarts
 POINTS = 45 * 60           # watching brings points about every 5 minutes
 DROPS = 30 * 60
 SPACE_LOW, SPACE_OUT = 500, 50  # MB
@@ -62,6 +65,9 @@ class Health:
         # a restart, otherwise a miner that crashes over and over would send a message every time
         self.open = {k: v for k, v in (data.get("open") or {}).items() if k in NAMES and isinstance(v, dict) and {"since", "reported"} <= v.keys()}
         self.reported = {k: v for k, v in (data.get("reported") or {}).items() if k in NAMES}
+        restarts = data.get("restarts")
+        self.restarts = [t for t in restarts if isinstance(t, (int, float))] if isinstance(restarts, list) else []  # when the check restarted the miner
+        self.halted = False  # watching has stopped for good, only a restart can help
         self.rounds = {}  # key -> bad rounds in a row
         self.lasting = {}  # condition -> since when it is true
         self.seen = set()  # background tasks that were running
@@ -120,15 +126,20 @@ class Health:
     def watching(self, miner, now):
         if not self.run.ready(miner):
             return IDLE, Message("health_not_yet")
+        problem = self.open.get("watching", {})
         if not miner.minute_watcher_thread.is_alive():
-            return ERROR, Message("health_watching_dead")
+            self.halted = True
+            return ERROR, Message("health_restart_useless" if problem.get("gave_up") else "health_watching_dead")
         wanted = slots.selection(list(miner.streamers), list(miner.priority))
         due = self.last("watching", bool(wanted), now)
         if not wanted:
             return IDLE, Message("health_nobody_live")
         silent = min(due, now - miner.twitch.hls.last_success)
         if silent > WATCHING:
-            return ERROR, Message("health_watching_none", minutes=minutes(silent))
+            self.halted = silent > RESTART_AFTER
+            return ERROR, Message("health_restart_useless") if problem.get("gave_up") else Message("health_watching_none", minutes=minutes(silent))
+        if problem and miner.twitch.hls.last_success < problem["since"]:
+            return IDLE, Message("health_not_yet")  # just restarted: only a stream that plays ends the problem
         return OK, Message("health_watching")
 
     def points(self, miner, now):
@@ -186,7 +197,7 @@ class Health:
     # --- One round -----------------------------------------------------------
     def results(self, miner, now):
         """key -> (state, Message)"""
-        out = {}
+        out, self.halted = {}, False
         for key in NAMES:
             if key in DEPENDING and any(out[c][0] == ERROR for c in CAUSES if c in out):
                 # Afterwards they get their full time again
@@ -211,6 +222,8 @@ class Health:
                     self.rounds[key] = self.rounds.get(key, 0) + 1
                     entry = self.open.setdefault(key, {"since": now, "reported": False})
                     if self.rounds[key] >= CONFIRM:
+                        if key == "watching" and self.halted:
+                            self.restart(entry, now)
                         self.report(key, entry, message, now)
                 else:
                     self.rounds.pop(key, None)
@@ -225,9 +238,31 @@ class Health:
     def report(self, key, entry, message, now):
         if entry["reported"] or now - self.reported.get(key, 0) < QUIET:
             return
+        self.announce(key, entry, message, now)
+
+    def announce(self, key, entry, message, now):
         entry["reported"], self.reported[key] = True, now
         logger.warning(f"Health check: {NAMES[key]} has a problem. {message}",
                        extra={"emoji": ":rotating_light:", "event": Events.HEALTH_PROBLEM})
+
+    def restart(self, entry, now):
+        """Watching has stopped: restart the miner. If that did not help several times, say so and leave it alone."""
+        recent = [t for t in self.restarts if now - t < RESTARTS_WITHIN]
+        if len(recent) >= RESTARTS:
+            if not entry.get("gave_up"):
+                entry["gave_up"] = True
+                self.announce("watching", entry, Message("health_restart_useless"), now)
+            return
+        if recent and now - recent[-1] < RESTART_PAUSE:
+            return
+        self.restarts = [*recent, now]
+        self.save()
+        if self.full:  # the next process would not know about this restart and could do it over and over
+            self.restarts = recent
+            return
+        self.announce("watching", entry, Message("health_restart"), now)
+        self.save()
+        self.run.restart.set()
 
     def solved(self, key, now):
         entry = self.open.pop(key)
@@ -245,7 +280,7 @@ class Health:
     def save(self):
         """Also the test whether the disk accepts anything, so it writes in every round."""
         try:
-            mc.write_json(str(self.file), {"open": self.open, "reported": self.reported}, sync=False)
+            mc.write_json(str(self.file), {"open": self.open, "reported": self.reported, "restarts": self.restarts}, sync=False)
             self.full = None
         except OSError as error:
             self.full = error.strerror or type(error).__name__

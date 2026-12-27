@@ -24,7 +24,7 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 - Neue Kanäle, denen du folgst, kommen ohne Neustart dazu
 - Meldungen über Telegram, Discord, Pushover, Gotify, Matrix oder Webhook. In Discord kommen sie als Karten mit Profilbild und Stream-Titel, in der Sprache, die im Panel eingestellt ist (bei „Wie das Gerät“ auf Englisch), und jeden Montag gibt es einen Wochenbericht
 - Benachrichtigungen im Browser, solange das Panel in einem Tab offen ist, am Computer (die meisten Handys erlauben das nicht)
-- Prüft sich jede Minute selbst und meldet, wenn etwas nicht funktioniert
+- Prüft sich jede Minute selbst und meldet, wenn etwas nicht funktioniert. Schaut er nicht mehr zu, startet er sich selbst neu
 
 > **Bevor du anfängst:** Solche Automatik kann gegen die Regeln von Twitch verstoßen. Im schlimmsten Fall sperrt Twitch dein Konto. Du benutzt das auf eigenes Risiko.
 

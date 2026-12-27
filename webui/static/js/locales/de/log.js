@@ -26,6 +26,7 @@ export default {
     reconnected: 'Verbindung zu Twitch war kurz weg, nach {count} Sekunden wieder da', disconnected: 'Verbindung zu Twitch ist seit {count} Minuten weg, der Miner versucht es weiter', disconnectedWhy: 'Verbindung zu Twitch ist seit {count} Minuten weg, der Miner versucht es weiter (Grund: {reason})', loginRejected: 'Twitch lehnt die Anmeldung ab. Bitte im Panel neu anmelden.',
     streaksOld: 'Streak-Zahlen: Twitch antwortet nicht, die Zahlen im Panel sind vielleicht veraltet', dropsRefused: 'Drops-Filter: Twitch lehnt die Abfrage der Drops ab, sie bekommen erst mal keinen Vorrang',
     crashed: 'Der Miner ist abgestürzt: {error}. Neustart in {count} Sekunden', alertFailed: '{service}: Nachricht nicht verschickt ({error})',
+    healthRestart: 'Health-Check: Der Miner schaut nicht mehr zu und startet sich neu', healthRestartUseless: 'Health-Check: Mehrere automatische Neustarts haben nicht geholfen',
     healthProblem: 'Health-Check: Problem bei „{check}“', healthOk: 'Health-Check: „{check}“ funktioniert nach {count} min wieder',
   },
   // The page

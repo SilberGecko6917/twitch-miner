@@ -57,6 +57,7 @@ def world():
     (run.RUNTIME / "health.json").unlink(missing_ok=True)
     run.ready = lambda miner: miner.is_ready
     run.deliveries.clear()
+    run.restart.clear()
     health._requests.update(since=None, count=0)
     miner = SimpleNamespace(
         is_ready=True, running=True, streamers=[Channel("a"), Channel("b")], priority=[run.Priority.ORDER],
@@ -130,8 +131,9 @@ miner, h = world()
 go(miner, h, 5)
 go(miner, h, 11, playing=False)
 expect("watching", "error")
-go(miner, h, 60, playing=False)
+go(miner, h, 8, playing=False)
 reported("HEALTH_PROBLEM")
+assert not run.restart.is_set()
 assert "Watching has a problem. Channels are live" in log[0][1], log
 go(miner, h, 1)
 expect("watching", "ok")
@@ -199,6 +201,79 @@ miner.ws_pool.outage["down"].clear()
 go(miner, h, 1)
 reported("HEALTH_PROBLEM", "HEALTH_OK")
 ok("a short drop of the connection is normal, a long one is a problem")
+
+# --- Restart if watching has stopped ---------------------------------------
+def restarted():
+    """The process ends and the next one starts with what is on the disk."""
+    assert run.restart.is_set()
+    run.restart.clear()
+    miner.twitch.hls.last_success, miner.minute_watcher_thread = 0, Thread()
+    return checkup()
+
+
+miner, h = world()
+go(miner, h, 5)
+go(miner, h, 19, playing=False)
+assert not run.restart.is_set()
+go(miner, h, 3, playing=False)
+h = restarted()
+reported("HEALTH_PROBLEM", "HEALTH_PROBLEM")
+assert "restarting itself" in log[1][1], log
+go(miner, h, 3, playing=False, earning=False)
+assert shown()["watching"] == "idle", "a restart alone does not solve anything"
+go(miner, h, 1)
+expect("watching", "ok")
+reported("HEALTH_PROBLEM", "HEALTH_PROBLEM", "HEALTH_OK")
+ok("no stream for twenty minutes: the miner restarts itself, and only a stream that plays ends the problem")
+
+miner, h = world()
+go(miner, h, 5)
+miner.minute_watcher_thread.alive = False
+go(miner, h, 1)
+assert not run.restart.is_set()
+go(miner, h, 1)
+h = restarted()
+reported("HEALTH_PROBLEM")
+go(miner, h, 1)
+reported("HEALTH_PROBLEM", "HEALTH_OK")
+ok("a dead thread is restarted right away with a single message")
+
+miner, h = world()
+times = []
+for _ in range(23 * 60):
+    go(miner, h, 1, playing=False, earning=False)
+    if run.restart.is_set():
+        times.append(CLOCK[0])
+        h = restarted()
+assert len(times) == 3 and all(b - a >= health.RESTART_PAUSE for a, b in zip(times, times[1:])), times
+reported(*["HEALTH_PROBLEM"] * 5)
+assert "did not help" in log[-1][1] and [text for _, text in log].count(log[-1][1]) == 1, log
+expect("watching", "error")
+go(miner, h, 1)
+reported(*["HEALTH_PROBLEM"] * 5, "HEALTH_OK")
+ok("three restarts a day at most, an hour apart, then one message that they did not help")
+
+for trouble in ("login", "connection", "nobody", "loading", "disk"):
+    miner, h = world()
+    go(miner, h, 1)
+    write = mc.write_json
+    if trouble == "login":
+        miner.twitch.login_problem = True
+    elif trouble == "connection":
+        miner.ws_pool.outage["down"][0] = CLOCK[0]
+    elif trouble == "nobody":
+        for s in miner.streamers:
+            s.is_online = False
+    elif trouble == "loading":
+        miner.is_ready = False
+    else:
+        def refuse(*_, **__):
+            raise OSError(28, "No space left on device")
+        mc.write_json = refuse
+    go(miner, h, 180, playing=False, earning=False)
+    mc.write_json = write
+    assert not run.restart.is_set() and not h.restarts, trouble
+ok("no restart if the reason is somewhere else or the restart could not be remembered")
 
 # --- Requests to Twitch: through the real hook ----------------------------
 answers = []
@@ -333,9 +408,9 @@ for _ in range(10):  # breaks and recovers all the time
     go(miner, h, 1)
 reported("HEALTH_PROBLEM", "HEALTH_OK")
 ok("something that comes and goes does not send a message every time")
-for nonsense in ('["list"]', '{"open": {"miner": 5, "x": {}}, "reported": null}', '{"half'):
+for nonsense in ('["list"]', '{"restarts": 5}', '{"restarts": [null, "x"]}', '{"open": {"miner": 5, "x": {}}, "reported": null}', '{"half'):
     (run.RUNTIME / "health.json").write_text(nonsense)
-    assert health.Health(run).open == {}
+    assert health.Health(run).open == {} and checkup().restarts == []
 ok("an unusable file does not hold up the start")
 
 # --- Settings of older versions -------------------------------------------
