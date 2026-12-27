@@ -5,8 +5,16 @@ export default {
   color: { RESET: 'Default', BLACK: 'Black', RED: 'Red', GREEN: 'Green', YELLOW: 'Yellow', BLUE: 'Blue', MAGENTA: 'Magenta', CYAN: 'Cyan', WHITE: 'White' },
   // The page
   area: {
-    appearance: { title: 'Appearance', text: 'Colors, language, name and logo' }, account: { title: 'Account', text: 'Twitch sign-in and password' }, backup: { title: 'Backup', text: 'Back up, share, import' },
+    health: { title: 'Health check', text: 'Does everything work?' }, appearance: { title: 'Appearance', text: 'Colors, language, name and logo' }, account: { title: 'Account', text: 'Twitch sign-in and password' }, backup: { title: 'Backup', text: 'Back up, share, import' },
     logs: { title: 'Log files', text: 'Detail, console and time zone' }, more: { title: 'Statistics and more', text: 'Recording, version, uptime' },
+  },
+  health: {
+    title: 'Health check', text: 'The miner checks itself every minute. If a problem lasts, you get an alert, and another one when it is over.',
+    good: 'Everything works.', problems: { one: '{count} thing does not work right now.', other: '{count} things do not work right now.' },
+    since: 'Noticed {ago}.', checked: 'Last checked {ago}.',
+    waiting: { title: 'No result yet', text: 'The first check follows about a minute after the start.', paused: 'The miner is stopped. The check continues once it runs again.' },
+    state: { ok: 'Good', warning: 'Check', error: 'Problem', idle: 'Waiting' },
+    check: { miner: 'Miner', login: 'Twitch sign-in', connection: 'Live connection', twitch: 'Answers from Twitch', watching: 'Watching', points: 'Points', drops: 'Drops', alerts: 'Alerts', storage: 'Disk space', tasks: 'Background tasks' },
   },
   palette: { title: 'Color', text: 'A single color makes up the whole panel. You see every choice at once, it is only stored when you press “Save”.', own: 'Own color', pickOwn: 'Choose your own color', primary: 'Primary', secondary: 'Secondary', tertiary: 'Tertiary' },
   paletteColor: { violet: 'Violet', indigo: 'Indigo', blue: 'Blue', teal: 'Teal', green: 'Green', lime: 'Lime', yellow: 'Yellow', orange: 'Orange', red: 'Red', pink: 'Pink' },

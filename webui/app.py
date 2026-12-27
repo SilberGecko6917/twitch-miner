@@ -25,6 +25,7 @@ from bets import BetBook
 from eventlog import EventLog
 from ledger import Ledger, totals
 from messages import LANGUAGES, Message, Problem, say, unpack
+from watchdog import Watchdog
 
 APP = Path(__file__).resolve().parent.parent  # /app in the image, the miner is there too
 
@@ -300,6 +301,18 @@ def meta():
                    version=miner_version())
 
 
+def health(state, lang, now):
+    """What the miner found out about itself (health.py). If it is gone, that is the only thing that counts."""
+    if state.get("status") == "offline" and state.get("heartbeat"):
+        beat = state["heartbeat"]
+        return {"checked": None, "checks": [{"key": "miner", "state": "error", "since": beat,
+                                             "text": Message("health_offline", minutes=max(1, round((now - beat) / 60))).say(lang)}]}
+    report = state.get("health")
+    if not report or state.get("status") not in ("starting", "loading", "login", "running"):
+        return None
+    return {**report, "checks": [{**c, "text": say(unpack(c["text"]), lang)} for c in report["checks"]]}
+
+
 @app.get("/api/state")
 def get_state():
     state, now, lang = mc.read_json(STATE, {}) or {}, time.time(), language()
@@ -318,6 +331,7 @@ def get_state():
         state["error"] = "; ".join(f"{path}: {text}" if path else text for path, text in problem)
     state["pending"] = [say(unpack(p), lang) for p in state.get("pending", [])]
     state.pop("guests", None)  # only for the ledger
+    state["health"] = health(state, lang, now)
 
     slots = state["slots"] = state.get("slots", []) if running else []
     watched, faces = {s["name"] for s in slots}, avatars()
@@ -526,10 +540,14 @@ def book_points():
 
 
 def keep_books():
-    """Keeps the points ledger and the bet book. If one gets stuck, the other goes on."""
-    problems = {}
+    """Keeps the points ledger and the bet book and looks after the miner. If one gets stuck, the others go on."""
+    problems, watchdog = {}, Watchdog(time.time())
+
+    def look_after():
+        watchdog.check(mc.read_json(STATE, {}) or {}, current_settings(), time.time())
+
     while True:
-        for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log))):
+        for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log)), ("Watchdog", look_after)):
             try:
                 task()
                 problem = None

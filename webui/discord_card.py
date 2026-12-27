@@ -2,11 +2,13 @@
 
 card() reads a line of the miner and builds the message from it, deliver() sends it. Lines it does not
 know become a plain card with the original text, so nothing gets lost. Both containers use this file:
-the miner for its alerts (discord_alerts.py), the panel for the test message (notify.py).
+the miner for its alerts (discord_alerts.py), the panel for the test message and its own alerts (notify.py).
 """
 import re
 
 import requests
+
+from messages import recognize
 
 NAME = "Twitch Miner"
 PICTURE = "https://i.imgur.com/X9fEkhT.png"
@@ -58,6 +60,20 @@ TEXTS = {
     "progress": ("⏳ Drop-Fortschritt bei {channel}", "⏳ Drop progress on {channel}"),
     "minutes": ("{done} von {required} Minuten", "{done} of {required} minutes"),
     "mention": ("💬 {who} erwähnt dich bei {channel}", "💬 {who} mentions you on {channel}"),
+    "health_problem": ("🩺 Problem: {check}", "🩺 Problem: {check}"),
+    "health_over": ("✅ Wieder in Ordnung: {check}", "✅ Working again: {check}"),
+    "health_lasted": ("Das Problem hat {minutes} min gedauert.", "The problem lasted {minutes} min."),
+    # The checks, named in the log as in health.NAMES and here as in the panel
+    "check_Miner": ("Miner", "Miner"),
+    "check_Login": ("Twitch-Anmeldung", "Twitch sign-in"),
+    "check_Connection": ("Live-Verbindung", "Live connection"),
+    "check_Twitch": ("Antworten von Twitch", "Answers from Twitch"),
+    "check_Watching": ("Zuschauen", "Watching"),
+    "check_Points": ("Punkte", "Points"),
+    "check_Drops": ("Drops", "Drops"),
+    "check_Alerts": ("Meldungen", "Alerts"),
+    "check_Storage": ("Speicherplatz", "Disk space"),
+    "check_Tasks": ("Aufgaben im Hintergrund", "Background tasks"),
 }
 REASONS = ("WATCH", "CLAIM", "WATCH_STREAK", "RAID")
 
@@ -185,6 +201,8 @@ class Cards:
             made = self._drop(line, say, lang, channel, look)
         elif event.startswith("BET_"):
             made = self._bet(line, say, lang, (name, question[1]) if question else None, about)
+        elif event.startswith("HEALTH_"):
+            made = self._health(line, say, lang)
         else:
             made = False
         return simple(line, event) if made is False else made
@@ -210,6 +228,17 @@ class Cards:
                      [f"**{plain(drop[1])}**", plain(campaign[1]) if campaign else None,
                       f"{'▰' * done}{'▱' * (BAR - done)} **{number(f'{percent:g}', lang)}{' %' if lang == 'de' else '%'}**"],
                      [say("minutes", done=progress[2], required=progress[3])], **look)
+
+    @staticmethod
+    def _health(line, say, lang):
+        found = re.match(r"Health check: (\w+) (?:has a problem\. (.+)|works again \(problem lasted (\d+) min\))$", line, re.S)
+        if not found or f"check_{found[1]}" not in TEXTS:
+            return False
+        check = say(f"check_{found[1]}")
+        if found[3]:
+            return build(say("health_over", check=check), [say("health_lasted", minutes=found[3])], color=GREEN)
+        reason = recognize(found[2], "health_")
+        return build(say("health_problem", check=check), [plain(reason.say(lang) if reason else found[2])], color=RED)
 
     def _bet(self, line, say, lang, bet, about):
         if line.startswith("Going to complete bet"):

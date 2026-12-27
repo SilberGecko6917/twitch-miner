@@ -4,8 +4,9 @@ export default {
     STREAMER_ONLINE: 'Channel goes live', STREAMER_OFFLINE: 'Channel goes offline', GAIN_FOR_RAID: 'Points from a raid', GAIN_FOR_CLAIM: 'Points from a bonus', GAIN_FOR_WATCH: 'Points for watching', GAIN_FOR_WATCH_STREAK: 'Points for a streak',
     BET_WIN: 'Bet won', BET_LOSE: 'Bet lost', BET_REFUND: 'Bet refunded', BET_FILTERS: 'Bet skipped', BET_GENERAL: 'Bets in general', BET_FAILED: 'Bet failed', BET_START: 'Bet planned',
     BONUS_CLAIM: 'Bonus collected', MOMENT_CLAIM: 'Moment collected', JOIN_RAID: 'Joined a raid', DROP_CLAIM: 'Drop or reward', DROP_STATUS: 'Drop progress', CHAT_MENTION: 'Mentioned in chat',
+    HEALTH_PROBLEM: 'Something does not work', HEALTH_OK: 'Works again',
   },
-  group: { drops: 'Drops', bets: 'Bets', points: 'Points', channels: 'Channels', other: 'Other' },
+  group: { drops: 'Drops', bets: 'Bets', points: 'Points', channels: 'Channels', health: 'Health check', other: 'Other' },
   service: {
     telegram: { name: 'Telegram', token: { label: 'Bot token', hint: 'From @BotFather' }, chat_id: { label: 'Chat ID', hint: 'Number or @channelname' }, disable_notification: { label: 'Send silently' } },
     discord: { name: 'Discord', webhook_api: { label: 'Webhook URL', hint: 'Server settings, Integrations, Webhooks' } },

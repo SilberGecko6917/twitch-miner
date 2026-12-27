@@ -234,6 +234,10 @@ ok("drops, rewards and images arrive in the panel, the hunter waits for the foll
 wait(lambda: all(s["avatar"] and s["streak"] for s in state()["streamers"]), 60, "no pictures or streaks")
 assert web.get("/avatar/inkwhale").data == PNG and [s["streak"]["count"] for s in state()["streamers"]] == [10, 20, 30, 40]
 ok("profile pictures and streak counts are there")
+wait(lambda: state()["health"], 30, "no health check")
+checks = {c["key"]: c["state"] for c in state()["health"]["checks"]}
+assert checks["watching"] == checks["connection"] == checks["tasks"] == "ok" and not {"warning", "error"} & set(checks.values()), state()["health"]
+ok("the health check runs and is content")
 panel.book_points()
 before = state()
 Path("/app/end").touch()

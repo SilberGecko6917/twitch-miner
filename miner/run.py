@@ -2,7 +2,7 @@
 """Starts the miner with the settings from config/settings.json: python run.py
 
 It also loads the extensions (drops_filter, streak_store, slots, channel_sync, drops_status, drop_hunter,
-images, streak_counts, discord_alerts). They hook into the library without changing it.
+images, streak_counts, health, discord_alerts). They hook into the library without changing it.
 
 All settings are changed in the panel, not here. Whatever works without a restart is applied right
 after saving (apply_live). Start, stop and restart come through config/control.json; the current
@@ -27,6 +27,7 @@ import discord_alerts  # before the notifiers are shielded below
 import drop_hunter
 import drops_filter  # only watch-time drops, one channel with priority at most
 import drops_status
+import health
 import images
 import slots
 import streak_counts
@@ -138,7 +139,7 @@ class State:
                      # Twitch rejects the stored login. Stays until a request works again
                      "login_problem": old.get("login_problem") is True, "login_expires": None, "started": None, "applied_rev": None,
                      "username": None, "pending": [], "waiting": False,
-                     "total": 0, "progress": 0, "slots": [], "streamers": channels, "guests": [],
+                     "total": 0, "progress": 0, "slots": [], "streamers": channels, "guests": [], "health": None,
                      # Uptime across restarts. Older states only know started and heartbeat
                      "uptime_since": old.get("uptime_since") or old.get("started"),
                      "last_active": old.get("last_active") or (old.get("heartbeat") if old.get("started") else None)}
@@ -318,7 +319,10 @@ TOPICS = {"follow_raid": "raid", "make_predictions": "predictions-channel-v1",
           "community_goals": "community-points-channel-v1"}
 
 
-def shielded(send):
+deliveries = {}  # service -> did the last message get through? For the health check
+
+
+def shielded(name, send):
     """A service that does not answer costs this one message only.
 
     Messages are sent by the only thread that writes the log. If nobody caught the error, it would end
@@ -326,15 +330,18 @@ def shielded(send):
     """
     def guarded(self, message, event):
         try:
-            send(self, message, event)
+            send(self, message, event)  # also gets what is not wanted: a card can depend on the line before
+            if str(event) in self.events:  # otherwise nothing was sent
+                deliveries[name] = True
         except Exception as error:
+            deliveries[name] = False
             logger.warning(f"{type(self).__name__}: message not sent ({type(error).__name__})")
 
     return guarded
 
 
-for _service in NOTIFIERS.values():
-    _service.send = shielded(_service.send)
+for _name, _service in NOTIFIERS.items():
+    _service.send = shielded(_name, _service.send)
 
 
 def effective(settings, name=None):
@@ -471,6 +478,7 @@ def apply_live(miner, old, new):
     Settings.logger.color_palette = ColorPalette(**new["logger"]["colors"])
     for name, values in new["notifications"].items():
         if values != old["notifications"][name]:
+            deliveries.pop(name, None)  # new credentials, new chance
             setattr(Settings.logger, name, notifier(name, values))
 
     known, pool = topics(miner), miner.ws_pool
@@ -649,7 +657,9 @@ def main():
     state.miner, state.applier = miner, Applier(settings)
     running.set()
     module = sys.modules[__name__]
-    drop_hunter.start(module, drops_status.start(module))
+    drops = drops_status.start(module)
+    drop_hunter.start(module, drops)
+    checkup = health.start(module, drops)
     images.start(module)
     streak_counts.start(module)
     try:
@@ -665,6 +675,8 @@ def main():
     # dead and look healthy. So end it completely, Docker starts it again
     pause = LOGIN_PAUSE if state.data["login_problem"] else CRASH_PAUSE
     logger.error(f"The miner {problem}. Restart in {pause} seconds")
+    if not state.data["login_problem"]:  # that one is reported on its own
+        checkup.crashed()
     time.sleep(pause)
     state.finish()
     os._exit(1)

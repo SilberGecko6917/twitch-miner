@@ -49,11 +49,11 @@ export const services = () => Object.entries({
   matrix: [{ key: 'homeserver' }, { key: 'username' }, { key: 'password', secret: true }, { key: 'room_id' }],
   webhook: [{ key: 'endpoint', secret: true, hint: true }, { key: 'method', type: 'select', options: [['GET', 'GET'], ['POST', 'POST']] }],
 }).map(([service, fields]) => [service, t(`alerts.service.${service}.name`), fields.map((f) => ({ ...f, label: t(`alerts.service.${service}.${f.key}.label`), hint: f.hint && t(`alerts.service.${service}.${f.key}.hint`) }))]);
-export const USEFUL_EVENTS = ['BET_WIN', 'BET_LOSE', 'BET_FAILED', 'DROP_CLAIM', 'CHAT_MENTION'];
+export const USEFUL_EVENTS = ['BET_WIN', 'BET_LOSE', 'BET_FAILED', 'DROP_CLAIM', 'CHAT_MENTION', 'HEALTH_PROBLEM', 'HEALTH_OK'];
 /** Events by topic: [name, icon, color, [event, …]] */
 export const eventGroups = () => {
   const rest = [...S.meta.events], take = (re) => rest.filter((e) => re.test(e)).map((e) => rest.splice(rest.indexOf(e), 1)[0]);
-  return [[t('alerts.group.drops'), 'redeem', 'drops', take(/^DROP/)], [t('alerts.group.bets'), 'casino', 'bets', take(/^BET/)], [t('alerts.group.points'), 'toll', 'claim', take(/^GAIN|CLAIM$|RAID/)], [t('alerts.group.channels'), 'live_tv', 'live', take(/^STREAMER/)], [t('alerts.group.other'), 'chat', 'other', rest]].filter((g) => g[3].length);
+  return [[t('alerts.group.drops'), 'redeem', 'drops', take(/^DROP/)], [t('alerts.group.bets'), 'casino', 'bets', take(/^BET/)], [t('alerts.group.points'), 'toll', 'claim', take(/^GAIN|CLAIM$|RAID/)], [t('alerts.group.channels'), 'live_tv', 'live', take(/^STREAMER/)], [t('alerts.group.health'), 'verified', 'good', take(/^HEALTH/)], [t('alerts.group.other'), 'chat', 'other', rest]].filter((g) => g[3].length);
 };
 
 // --- Sources of points ----------------------------------------------------------
@@ -76,7 +76,7 @@ export const isNoise = (e) => /^STREAMER_/.test(e.event) || /^(Join|Leave) IRC C
 export const LOG_KINDS = {
   main: (e) => !isNoise(e), all: () => true, points: (e) => /^GAIN|BONUS|MOMENT/.test(e.event) || /Reason: \w+\.$/.test(e.msg), bets: (e) => /^BET/.test(e.event),
   drops: (e) => /^DROP/.test(e.event) || /^(Drops?|Watch-time drop|Reward completed)\b/.test(e.msg), raids: (e) => /RAID/.test(e.event), live: (e) => /^STREAMER_/.test(e.event),
-  chat: (e) => e.event === 'CHAT_MENTION', problems: (e) => /WARNING|ERROR|CRITICAL/.test(e.level),
+  chat: (e) => e.event === 'CHAT_MENTION', problems: (e) => /WARNING|ERROR|CRITICAL/.test(e.level) || /^HEALTH/.test(e.event),
 };
 /** Lines the miner writes itself: [pattern, text log.own.<key>, names of the groups]. The library's own lines are handled in say(). */
 const OWN_LINES = [
@@ -117,6 +117,11 @@ const OWN_LINES = [
   [/^The miner has crashed: (.*)\. Restart in (\d+) seconds$/s, 'crashed', ['error', 'count']],
   [/^(\w+): message not sent \((\w+)\)$/, 'alertFailed', ['service', 'error']],
 ];
+/** Lines of the health check name the check by its English name, which is the key in capitals. */
+function sayHealth(text) {
+  const [, name, broken, minutes] = text.match(/^Health check: (\w+) (?:(has a problem)|works again \(problem lasted (\d+) min\))/) ?? [], key = `system.health.check.${name?.toLowerCase()}`;
+  return name && has(key) ? t(broken ? 'log.own.healthProblem' : 'log.own.healthOk', { check: t(key), count: Number(minutes) }) : null;
+}
 function sayOwn(text) {
   for (const [pattern, key, names = []] of OWN_LINES) {
     const m = text.match(pattern);
@@ -129,7 +134,7 @@ export function say(e) {
   const m = e.msg, at = (re) => m.match(re)?.slice(1), channel = at(/username=(\w+),/)?.[0] ?? at(/(?:^|: |→ |for |from )(\w+) \([\d.]+[kMB]? points\)/)?.[0];
   const bet = /EventPrediction/.test(m) ? at(/EventPrediction\(.*?\), title=(.*?)\)(?: - Decision: .*)?$/s)?.[0] ?? at(/EventPrediction: \w+ \(.*?\) - (.*?)(?: - Decision: .*)?$/s)?.[0] : null;
   const line = (key, params) => t(`log.say.${key}`, { channel, bet, ...params });
-  const known = sayOwn(m);
+  const known = sayOwn(m) ?? sayHealth(m);
   if (known) return known;
   let r;
   if (channel) {

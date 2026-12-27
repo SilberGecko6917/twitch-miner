@@ -58,7 +58,7 @@ Addresses: `#overview #channels #drops #bets #rules #alerts #log #system`, parts
 | drops | `open`, `hunt` |
 | rules | `priority`, `collect` |
 | alerts | `telegram`, `discord`, `pushover`, `gotify`, `matrix`, `webhook` |
-| system | `appearance`, `account`, `backup`, `logs`, `more` |
+| system | `health`, `appearance`, `account`, `backup`, `logs`, `more` |
 
 `#rules/collect/claim_drops` leads to a single setting. The German addresses of earlier versions are redirected in `app.js` (`OLD_PAGES`, `OLD_PARTS`).
 

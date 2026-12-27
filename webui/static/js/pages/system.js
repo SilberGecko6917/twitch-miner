@@ -1,15 +1,37 @@
-// System: appearance with Material You, account, backup, log files, statistics.
+// System: health check, appearance with Material You, account, backup, log files, statistics.
 import { h, svg, api, get, put, clone, same, patch, download } from '../dom.js';
-import { t, num, duration, dateTime, dayKey, LANGUAGES } from '../i18n.js';
-import { S, emit, changed, save, refresh } from '../store.js';
+import { t, num, duration, ago, dateTime, dayKey, LANGUAGES } from '../i18n.js';
+import { S, emit, changed, save, refresh, now, healthProblems } from '../store.js';
 import { field, track } from '../fields.js';
 import { SWITCHES, options, colorName, eventGroups, eventName, levelName } from '../labels.js';
-import { icon, button, segmented, toggle, section, list, row, notice, ask, formDialog, passwordField, sheet, toast } from '../ui.js';
+import { icon, button, segmented, toggle, section, list, row, notice, tag, empty, ask, formDialog, passwordField, sheet, toast } from '../ui.js';
 import { shapePath, iconShape } from '../shapes.js';
 import { logo } from '../logo.js';
 import { listDetail } from '../navigation.js';
 import { applyColors, scheme, colorsFromImage } from '../color.js';
 import { pref } from '../prefs.js';
+
+// --- Health check -----------------------------------------------------------------
+const CHECK_ICONS = { miner: 'play_arrow', login: 'key', connection: 'sensors', twitch: 'live_tv', watching: 'visibility', points: 'toll', drops: 'redeem', alerts: 'notifications', storage: 'save', tasks: 'sync' };
+const TONES = { ok: 'good', warning: 'warning', error: 'error', idle: 'quiet' };
+let checks, healthFlags;
+function health() {
+  checks = h('div', { class: 'stack' }); showHealth();
+  return section(t('system.health.title'), t('system.health.text'), checks);
+}
+function showHealth() {
+  const report = S.state.health, problems = healthProblems().length;
+  if (healthFlags?.isConnected) patch(healthFlags, problems, () => (problems ? tag(num(problems), 'error') : []));
+  if (!checks?.isConnected && checks?.childNodes.length) return;
+  patch(checks, [report?.checks, report?.checked && ago(report.checked, now()), S.state.status], () => {
+    if (!report) return empty('hourglass_top', t('system.health.waiting.title'), t(`system.health.waiting.${S.state.status === 'paused' ? 'paused' : 'text'}`));
+    return [
+      notice(problems ? t('system.health.problems', { count: problems }) : t('system.health.good'), { tone: problems ? 'error' : 'good' }),
+      list(report.checks.map((c) => row(t(`system.health.check.${c.key}`), c.since ? `${c.text} ${t('system.health.since', { ago: ago(c.since, now()) })}` : c.text, { leading: icon(CHECK_ICONS[c.key] ?? 'info'), trailing: tag(t(`system.health.state.${c.state}`), TONES[c.state]) }))),
+      report.checked && h('p', { class: 'quiet' }, t('system.health.checked', { ago: ago(report.checked, now()) })),
+    ];
+  });
+}
 
 // --- Appearance: Material You ----------------------------------------------------
 /** [name in system.paletteColor, color, shape] */
@@ -218,9 +240,9 @@ function showAbout() {
   ].map(([name, value]) => row(name, null, { trailing: h('span', { class: 'sys-value' }, value) })));
 }
 
-const AREAS = { appearance: ['palette', appearance], account: ['person', account], backup: ['backup', backup], logs: ['receipt_long', logs], more: ['tune', more] };
+const AREAS = { health: ['verified', health], appearance: ['palette', appearance], account: ['person', account], backup: ['backup', backup], logs: ['receipt_long', logs], more: ['tune', more] };
 export default {
   icon: 'settings',
-  build: ({ part }) => listDetail('system', Object.keys(AREAS).map((key) => ({ key, title: t(`system.area.${key}.title`), text: t(`system.area.${key}.text`), icon: AREAS[key][0] })), part, (key) => AREAS[key][1]()),
-  update: () => { if (about?.isConnected) showAbout(); },
+  build: ({ part }) => listDetail('system', Object.keys(AREAS).map((key) => ({ key, title: t(`system.area.${key}.title`), text: t(`system.area.${key}.text`), icon: AREAS[key][0], update: key === 'health' ? (el) => { healthFlags = el.querySelector('.ld-flags'); } : undefined })), part, (key) => AREAS[key][1]()),
+  update: () => { showHealth(); if (about?.isConnected) showAbout(); },
 };

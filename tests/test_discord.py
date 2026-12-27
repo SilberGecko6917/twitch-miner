@@ -6,7 +6,10 @@ import run
 import discord_alerts
 import discord_card as dc
 import miner_config as mc
+import health
 import images
+import messages
+import notify
 from TwitchChannelPointsMiner.classes.Settings import Events, Settings
 from TwitchChannelPointsMiner.classes.entities.Bet import FilterCondition, Condition
 from TwitchChannelPointsMiner.classes.entities.Campaign import Campaign
@@ -125,6 +128,20 @@ assert problem["components"][0]["accent_color"] == dc.RED and "\nNo minute" in w
 assert dc.simple("Health check: Watching works again.", "HEALTH_OK")["components"][0]["accent_color"] == dc.GREEN
 ok("unknown lines become a plain card, health checks are red or green")
 
+for name in health.NAMES.values():
+    assert f"check_{name}" in dc.TEXTS, name
+for key, both in messages.TEXTS.items():
+    if key.startswith("health_"):
+        values = {k: "12" for k in ("minutes", "free", "error", "names", "services")}
+        line = f"[me] Health check: Tasks has a problem. {both[1].format(**values)}"
+        for lang, title in (("de", "Problem: Aufgaben im Hintergrund"), ("en", "Problem: Background tasks")):
+            card = check(dc.Cards().card(line, "HEALTH_PROBLEM", lang))
+            assert title in words(card) and dc.plain(messages.Message(key, **values).say(lang)) in words(card), words(card)
+            assert card["components"][0]["accent_color"] == dc.RED
+over = check(dc.Cards().card("Health check: Watching works again (problem lasted 7 min)", "HEALTH_OK", "de"))
+assert "Wieder in Ordnung: Zuschauen" in words(over) and "7 min" in words(over) and over["components"][0]["accent_color"] == dc.GREEN
+ok("health checks: every sentence in both languages")
+
 # --- Sending ---------------------------------------------------------------
 sent, status = [], [204]
 
@@ -156,6 +173,18 @@ service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 (url, kw), = sent
 assert url.endswith("?thread_id=1") and kw["params"] == {"with_components": "true"} and kw["timeout"] == 20
 assert "ist live" in words(kw["json"]) and "Hello" in words(kw["json"]) and PICTURE in json.dumps(kw["json"])
+sent.clear()
+settings = {"appearance": appearance, "notifications": {"discord": {"enabled": True, "webhook_api": "https://d/SECRET", "events": ["HEALTH_PROBLEM"]}}}
+Reply.ok = True
+assert notify.send_alert(f"Health check: Miner has a problem. {messages.Message('health_offline', minutes=6)}", "HEALTH_PROBLEM", settings) == []
+assert "seit 6 Minuten" in words(sent[0][1]["json"]), "the panel sends the same card"
+two = run.notifier("discord", {"enabled": True, "webhook_api": "https://d/SECRET", "events": ["BET_GENERAL"]})
+sent.clear()
+two.send(f"Skip betting for the event {bet}", Events.BET_FILTERS)
+two.send(place, Events.BET_GENERAL)
+assert len(sent) == 1 and "this" in words(sent[0][1]["json"]), "a card needs the line before, even if nobody wants that one"
+sent.clear()
+service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 appearance["language"] = "auto"
 service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 assert "is live" in words(sent[-1][1]["json"])

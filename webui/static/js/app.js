@@ -1,7 +1,7 @@
 // Frame of the panel: navigation, top bar with status, banners, save bar and changing pages.
 import { h, api, onSignedOut, patch } from './dom.js';
 import { rich, setLang, t } from './i18n.js';
-import { S, on, emit, load, refresh, changes, save, discard, loadedCount } from './store.js';
+import { S, on, emit, load, refresh, changes, save, discard, loadedCount, healthProblems } from './store.js';
 import { status as statusOf } from './labels.js';
 import { icon, button, iconButton, ask, menu, sheet, toast, list, row } from './ui.js';
 import { loader, wave } from './shapes.js';
@@ -71,7 +71,8 @@ function showStatus() {
   const banner = (tone2, image, head, text2, action) => h('section', { class: `banner banner-${tone2}` }, image, h('div', {}, h('b', {}, head), text2 && h('div', {}, text2)), action);
   const T = (key, params) => t(`common.banner.${key}`, params), sign = (name) => icon(name, { filled: true });
   const done = loadedCount(), found = (st.streamers ?? []).length, expired = st.status === 'login' && Boolean(st.login_expires) && st.now > st.login_expires, rejected = st.login_problem === true && st.status !== 'login';
-  patch(banners, [S.saved.username, st.status, st.progress, st.status === 'loading' && [done, found], st.pending, st.waiting, st.login_code, st.error, expired, rejected], () => [
+  const open = S.page === 'system' && ['', 'health'].includes(S.part), sick = open || st.status === 'offline' ? [] : healthProblems().filter((c) => c.key !== 'login'); // offline and login have a banner of their own
+  patch(banners, [S.saved.username, st.status, st.progress, st.status === 'loading' && [done, found], st.pending, st.waiting, st.login_code, st.error, expired, rejected, sick], () => [
     expired && banner('primary', sign('key'), T('codeExpired.title'), T('codeExpired.text'), button(T('codeExpired.action'), { kind: 'filled', icon: 'restart_alt', onclick: signInToTwitch })),
     rejected && banner('error', sign('key'), T('rejected.title'), T('rejected.text'), button(T('rejected.action'), { kind: 'filled', onclick: signInToTwitch })),
     st.status === 'login' && !expired && banner('primary', sign('key'), T('signIn.title'), [rich('common.banner.signIn.text', { link: h('a', { href: 'https://www.twitch.tv/activate', target: '_blank', rel: 'noreferrer' }, 'twitch.tv/activate') }), h('output', { class: 'code' }, st.login_code)],
@@ -80,6 +81,7 @@ function showStatus() {
     !S.saved.username && banner('primary', sign('person'), T('setUp.title'), T('setUp.text'), button(T('setUp.action'), { kind: 'filled', href: '#system/account' })),
     S.saved.username && st.status === 'error' && banner('error', sign('error'), T('cannotStart'), st.error),
     st.status === 'offline' && banner('error', sign('cloud_off'), T('offline.title'), T('offline.text')),
+    sick.length > 0 && banner(sick.some((c) => c.state === 'error') ? 'error' : 'quiet', sign('warning'), T('health.title', { count: sick.length }), sick.map((c) => `${t(`system.health.check.${c.key}`)}: ${c.text}`).join(' '), button(T('health.action'), { href: '#system/health' })),
     st.waiting && banner('quiet', sign('hourglass_top'), T('waiting.title'), T('waiting.text')),
     st.pending?.length > 0 && !paused && banner('quiet', icon('restart_alt'), T('pending.title', { list: st.pending.join(', ') }), T('pending.text'), button(t('common.miner.restart'), { onclick: restart })),
   ]);

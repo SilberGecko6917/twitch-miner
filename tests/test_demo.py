@@ -18,6 +18,7 @@ STREAK = {"count": int, "state": TEXT, "bonus": (int, None), "missed": (int, Non
 ACTIVE = {"campaign": TEXT, "game": (TEXT, None), "name": TEXT, "required": NUMBER, "minutes": (*NUMBER, None), "channel": TEXT, "ends_at": NUMBER, "image": (TEXT, None)}
 AVAILABLE = {"id": TEXT, "kind": TEXT, "campaign": TEXT, "reward": TEXT, "game": (TEXT, None), "categories": list, "required": NUMBER, "ends_at": NUMBER, "channels": list,
              "text": TEXT, "image": (TEXT, None), "followed": bool, "hunt": dict}
+CHECK = {"key": TEXT, "state": TEXT, "since": (*NUMBER, None), "text": TEXT}
 HUNT = {"state": TEXT, "channel": (TEXT, None), "minutes": (int, None), "until": (*NUMBER, None)}
 EARNED = {"name": TEXT, "campaign": (TEXT, None), "game": (TEXT, None), "at": (*NUMBER, None), "kind": TEXT, "claimed": (bool, None), "ends_at": (*NUMBER, None), "url": (TEXT, None), "image": (TEXT, None)}
 
@@ -74,6 +75,10 @@ for port, status in enumerate(("running", "loading", "login", "rejected", "pause
     for s in z["slots"]:
         shape(s, SLOT)
         assert s["reason"] in ("streak", "drops", "order", "points", "subscribed")
+    assert bool(z["health"]) == (status in ("running", "rejected", "offline"))
+    for row in z["health"]["checks"] if z["health"] else []:
+        shape(row, CHECK)
+        assert row["key"] in run.health.NAMES and row["state"] in ("ok", "warning", "error", "idle")
     assert bool(z["login_code"]) == (status == "login") and bool(z["error"]) == (status in ("error", "empty"))
     assert get(port, "/api/me")["language"] == ("auto" if status == "empty" else "de")
     d = get(port, "/api/drops")

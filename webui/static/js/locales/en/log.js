@@ -25,6 +25,7 @@ export default {
     reconnected: 'Connection to Twitch dropped, back after {count} seconds', disconnected: 'Connection to Twitch has been down for {count} minutes, the miner keeps trying', disconnectedWhy: 'Connection to Twitch has been down for {count} minutes, the miner keeps trying (reason: {reason})', loginRejected: 'Twitch rejects the login. Please sign in again in the panel.',
     streaksOld: 'Streak counts: Twitch does not answer, the numbers in the panel may be old', dropsRefused: 'Drops filter: Twitch refuses the request for drops, they get no priority for now',
     crashed: 'The miner has crashed: {error}. Restart in {count} seconds', alertFailed: '{service}: message not sent ({error})',
+    healthProblem: 'Health check: problem with “{check}”', healthOk: 'Health check: “{check}” works again after {count} min',
   },
   // The page
   search: 'Search the log', filter: 'Kind of event',
