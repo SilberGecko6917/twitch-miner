@@ -18,7 +18,7 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 - Zeigt, welche zwei Kanäle gerade geschaut werden und warum
 - Punkte je Kanal mit Herkunft: Zuschauen, Bonus, Streak, Raid, Wetten
 - Drops: was gerade läuft, was es noch zu holen gibt und was du schon hast
-- Watch-Streaks auf einen Blick, mit Warnung, bevor einer verloren geht
+- Watch-Streaks auf einen Blick, mit Warnung, bevor einer verloren geht, und einem Filter, der die längsten nach oben stellt
 - Findet Kanäle für Belohnungen selbst, auch solche, denen du nicht folgst
 - Regeln für Vorrang, Drops, Raids und Wetten, auch einzeln je Kanal
 - Neue Kanäle, denen du folgst, kommen ohne Neustart dazu

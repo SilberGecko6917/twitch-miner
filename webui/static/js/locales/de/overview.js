@@ -40,8 +40,8 @@ export default {
   channels: {
     intro: 'Punkte und Herkunft je Kanal.', since: 'Punkte und Herkunft, aufgezeichnet seit {date}.', search: 'Kanal suchen',
     noMatch: 'Kein Kanal passt zu dieser Auswahl.', empty: 'Sobald der Miner Kanäle geladen hat, erscheinen sie hier.',
-    filter: { label: 'Auswahl', all: 'Alle {count}', live: 'Live {count}', offline: 'Offline {count}', loading: 'Lädt noch {count}' },
-    sort: { action: 'Sortieren', live: 'Live zuerst', name: 'Name' }, sortedBy: 'Sortieren: {name}',
+    filter: { label: 'Auswahl', all: 'Alle {count}', live: 'Live {count}', offline: 'Offline {count}', loading: 'Lädt noch {count}', streak: 'Mit Streak {count}', danger: 'Streak in Gefahr {count}' },
+    sort: { action: 'Sortieren', live: 'Live zuerst', name: 'Name', flames: 'Streak-Länge' }, sortedBy: 'Sortieren: {name}',
     pointsIn: { today: 'Punkte heute', 7: 'Punkte in 7 Tagen', 30: 'Punkte in 30 Tagen', all: 'Punkte insgesamt' },
     sumIn: { today: '{points} heute', 7: '{points} in 7 Tagen', 30: '{points} in 30 Tagen', all: '{points} insgesamt' },
     count: { one: '{count} Kanal', other: '{count} Kanäle' }, inAccount: '{points} auf dem Konto', more: 'Weitere {next} von {rest} zeigen',

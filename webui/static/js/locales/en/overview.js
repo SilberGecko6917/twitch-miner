@@ -40,8 +40,8 @@ export default {
   channels: {
     intro: 'Points and their sources per channel.', since: 'Points and their sources, recorded since {date}.', search: 'Search channel',
     noMatch: 'No channel matches this choice.', empty: 'As soon as the miner has loaded channels, they appear here.',
-    filter: { label: 'Filter', all: 'All {count}', live: 'Live {count}', offline: 'Offline {count}', loading: 'Loading {count}' },
-    sort: { action: 'Sort', live: 'Live first', name: 'Name' }, sortedBy: 'Sort: {name}',
+    filter: { label: 'Filter', all: 'All {count}', live: 'Live {count}', offline: 'Offline {count}', loading: 'Loading {count}', streak: 'With streak {count}', danger: 'Streak at risk {count}' },
+    sort: { action: 'Sort', live: 'Live first', name: 'Name', flames: 'Streak length' }, sortedBy: 'Sort: {name}',
     pointsIn: { today: 'Points today', 7: 'Points in 7 days', 30: 'Points in 30 days', all: 'Points in total' },
     sumIn: { today: '{points} today', 7: '{points} in 7 days', 30: '{points} in 30 days', all: '{points} in total' },
     count: { one: '{count} channel', other: '{count} channels' }, inAccount: '{points} in the account', more: 'Show {next} more of {rest}',
