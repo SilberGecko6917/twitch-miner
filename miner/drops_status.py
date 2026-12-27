@@ -228,8 +228,15 @@ class DropsStatus:
                "goal": session.get("requiredMinutesWatched"), "refused": refused,
                "open": [[d["id"], d["name"], drops_filter.minutes(d), d["requiredMinutesWatched"]]
                         for _, drops in drops_filter.running(streamer) for d in drops],
-               "quests": [[g["title"], g["names"][0], g["minutes"], g["required"], g["status"], g["grants"], g["open"]] for g in quests.rows()],
+               "quests": self.quest_rows(),
                "segments": {n: [p.segments_requested, "light" if p.light else "full", p.failures] for n, p in list(states.items())}}
+        self.note(row)
+
+    @staticmethod
+    def quest_rows():
+        return [{k: g[k] for k in ("campaign", "title", "names", "minutes", "required", "status", "grants", "open", "raw")} for g in quests.rows()]
+
+    def note(self, row):
         file = self.run.RUNTIME / "drop_trace.jsonl"
         if file.exists() and file.stat().st_size > TRACE:
             file.replace(file.with_suffix(".old.jsonl"))
@@ -321,6 +328,8 @@ class DropsStatus:
                     after = time.time() + REFRESH
                     self.load_inventory(miner.twitch)
                     self.load_offers(miner.twitch)
+                    quests.load_account(miner.twitch)
+                    self.note({"t": round(time.time()), "quests": self.quest_rows()})  # also while everything rests
                 self.load_sessions(miner)
                 self.write(miner)
             except Exception as error:

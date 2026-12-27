@@ -116,6 +116,9 @@ class DropHunter:
         limit = time.time() - FORGET
         # campaign -> {minutes, tries, failed: {channel: when}, paused_until, channel, at}
         self.hunts = {i: h for i, h in (data.get("hunts") or {}).items() if isinstance(h, dict) and h.get("at", 0) > limit}
+        for h in self.hunts.values():
+            if h.get("resting") is True:  # an earlier version mixed up campaigns with the same name
+                h.update(resting=None, paused_until=None)
         self.done = data.get("done") or {}  # campaigns that are finished -> when
         self.target = self.streamer = None    # what is hunted right now, and where
         self.last = self.polled = self.granted = self.recheck = 0
@@ -458,10 +461,10 @@ class DropHunter:
         entry["minutes"] += watched - self.last if watched >= self.last else watched
         self.last = watched
         told, required = self.told(target, streamer), self.required(target, self.quest(target, streamer))
-        mark = None if told is None else [told, quests.total(target["id"], target["campaign"])]
+        mark = None if told is None else [told, quests.total(target["id"], target["campaign"], target["reward"])]
         if mark != self.moved[0]:  # [progress, own minutes at that time, did it move on this channel?]
             self.moved = [mark, entry["minutes"], self.moved[0] is not None and mark is not None]
-        finished, again = quests.finished(target["id"], target["campaign"])
+        finished, again = quests.finished(target["id"], target["campaign"], target["reward"])
         if any(s["name"] == name for s in self.run.state.data.get("slots", [])):
             self.granted = now
         if streamer.guest and now - self.polled > POLL:
@@ -474,7 +477,7 @@ class DropHunter:
         if name in settings["blacklist"] or not streamer.guest and self.run.retired(name):
             self.stop()
         elif finished:
-            entry.update(tries=0, minutes=0, channel=None, paused_until=again or now + PAUSE, resting=True)
+            self.rest(entry, again)
             self.stop(f"{self.title(target)} is watched in full for now")
         elif not streamer.is_online:
             self.stop(f"{name} is offline, looking for another channel")
@@ -529,8 +532,23 @@ class DropHunter:
         else:
             self.stop(f"{self.title(target)} not completed after {minutes} minutes on {name}, trying another channel")
 
+    @staticmethod
+    def rest(entry, again):
+        entry.update(tries=0, minutes=0, channel=None, paused_until=again or time.time() + PAUSE, resting="quest")
+
+    def resting(self, target):
+        """Rewards that are full rest without trying a channel first, and go on as soon as Twitch opens them again."""
+        entry = self.hunt(target["id"])
+        full, again = quests.finished(target["id"], target["campaign"], target["reward"])
+        paused = (entry["paused_until"] or 0) > time.time()
+        if full and not paused:
+            self.rest(entry, again)
+        elif paused and entry.get("resting") and not full and quests.groups(target["id"], target["campaign"], target["reward"]):
+            entry.update(paused_until=None, resting=None)
+        return (entry["paused_until"] or 0) > time.time()
+
     def pause(self, target, entry):
-        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=False)
+        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=None)
         self.stop(f"{self.title(target)} did not work out, pausing for {PAUSE // 3600} hours")
 
     def tick(self, miner):
@@ -544,7 +562,7 @@ class DropHunter:
         if self.target is not None:
             self.check(miner, targets, settings)
         if self.target is None:
-            open_targets = [t for t in targets if (self.hunt(t["id"])["paused_until"] or 0) <= time.time()]
+            open_targets = [t for t in targets if not self.resting(t)]
             if not self.free(miner):
                 self.outcome.update({t["id"]: "waiting" for t in open_targets})
             else:

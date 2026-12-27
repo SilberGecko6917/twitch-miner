@@ -347,6 +347,7 @@ for group, expected in [
         (quest(4, repeat=daily, currentWindow={"expiresAt": when(60)}), (4, True)), (quest(4, repeat=daily, currentWindow={"expiresAt": when(-1)}), (0, True)),
         (quest(20, status="CLAIMED", repeat=daily, grantCount=1, nextEligibleAt=when(480)), (20, False)),
         (quest(20, status="CLAIMED", repeat=daily, grantCount=1, nextEligibleAt=when(-1)), (0, True)),
+        (quest(20, repeat=whole, grantCount=1, nextEligibleAt=when(480)), (20, False)), (quest(20, repeat=whole, grantCount=1, nextEligibleAt=when(-1)), (0, True)),
         (quest(20, repeat=daily, grantCount=7), (20, False)), (quest(20, status="CLAIMABLE", repeat=whole, grantCount=2), (0, True)),
         (quest(20, status="CLAIMABLE", repeat=whole, grantCount=7), (20, False))]:
     assert state(group) == expected, (group, state(group), expected)

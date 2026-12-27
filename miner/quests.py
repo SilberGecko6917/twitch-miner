@@ -15,7 +15,7 @@ import re
 import time
 from datetime import datetime
 
-FRESH = 5 * 60   # seconds an answer counts
+FRESH = 7 * 60   # seconds an answer counts, longer than the pause between two when nothing is watched
 WARN = 6 * 3600  # seconds between two warnings that Twitch refuses a request
 EARNED = {"CLAIMABLE", "CLAIMED", "FULFILLED"}
 
@@ -75,12 +75,15 @@ def _group(campaign, group, now):
         is_open, minutes = False, required
     elif again and again > now:
         is_open = False
+    elif required and minutes >= required and again:
+        minutes = 0  # these minutes are from the day before, the next one is open
     elif required and minutes >= required:
         # Full, but Twitch has not booked it yet, or the next repeat has to wait for the end of the window
         is_open, again = whole and not ends, ends
         minutes = 0 if is_open else required
     names = [r.get("name") for r in group.get("rewards") or [] if isinstance(r, dict) and r.get("name")]
     return {"campaign": campaign.get("id"), "title": campaign.get("name"), "id": group["id"], "names": names or [group.get("name")],
+            "raw": {"minutes": own.get("currentMinutesWatched"), "repeat": repeat, "window": window, "next": own.get("nextEligibleAt")},
             "required": required, "minutes": minutes, "open": is_open, "status": status, "grants": grants,
             "again": again if again and again > now and not last else None,
             "games": {_fold(c.get(k)) for c in criteria.get("categories") or [] if isinstance(c, dict) for k in ("displayName", "name")} - {""}}
@@ -130,26 +133,28 @@ def group(key):
     return next((g for g in rows() if g["id"] == key), None)
 
 
-def groups(campaign, title):
-    """The groups of a campaign. The listing of rewards may use another id for it, then the name decides."""
+def groups(campaign, title, reward):
+    """The groups of a campaign. The listing of rewards may use another id for it, then its name and the reward decide.
+    The name alone is not enough: several campaigns with different rewards share one, such as "Pokemon Evolutions"."""
     known = rows()
-    return [g for g in known if g["campaign"] == campaign] or [g for g in known if _fold(title) and _fold(g["title"]) == _fold(title)]
+    same = {g["campaign"] for g in known if _fold(g["title"]) == _fold(title) and _fold(reward) in map(_fold, g["names"])}
+    return [g for g in known if g["campaign"] == campaign] or [g for g in known if g["campaign"] in same]
 
 
 def current(campaign, title, reward, games):
     """The group that is filled by watching one of these games: the one that is furthest, None if there is none."""
-    found = [g for g in groups(campaign, title) if g["open"] and (not g["games"] or g["games"] & games)]
+    found = [g for g in groups(campaign, title, reward) if g["open"] and (not g["games"] or g["games"] & games)]
     return max(found, key=lambda g: (g["minutes"] / (g["required"] or 10**6), reward in g["names"]), default=None)
 
 
-def finished(campaign, title):
+def finished(campaign, title, reward):
     """Is there nothing left to fill for now? Returns (yes or no, when it goes on or None)."""
-    found = groups(campaign, title)
+    found = groups(campaign, title, reward)
     if not found or any(g["open"] for g in found):
         return False, None
     return True, min((g["again"] for g in found if g["again"]), default=None)
 
 
-def total(campaign, title):
+def total(campaign, title, reward):
     """All minutes and repeats of a campaign, to see whether anything moves."""
-    return [(g["id"], g["grants"], g["minutes"]) for g in sorted(groups(campaign, title), key=lambda g: str(g["id"]))]
+    return [(g["id"], g["grants"], g["minutes"]) for g in sorted(groups(campaign, title, reward), key=lambda g: str(g["id"]))]
