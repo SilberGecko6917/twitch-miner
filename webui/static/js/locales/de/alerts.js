@@ -9,7 +9,7 @@ export default {
   group: { drops: 'Drops', bets: 'Wetten', points: 'Punkte', channels: 'Kanäle', health: 'Health-Check', other: 'Sonstiges' },
   service: {
     telegram: { name: 'Telegram', token: { label: 'Bot-Token', hint: 'Von @BotFather' }, chat_id: { label: 'Chat-ID', hint: 'Zahl oder @kanalname' }, disable_notification: { label: 'Lautlos senden' } },
-    discord: { name: 'Discord', webhook_api: { label: 'Webhook-URL', hint: 'Servereinstellungen, Integrationen, Webhooks' } },
+    discord: { name: 'Discord', webhook_api: { label: 'Webhook-URL', hint: 'Servereinstellungen, Integrationen, Webhooks' }, weekly: { label: 'Wochenbericht', hint: 'Montags um 9 Uhr: Punkte, Streaks und Drops der letzten Woche' } },
     pushover: { name: 'Pushover', userkey: { label: 'User Key' }, token: { label: 'API-Token' }, priority: { label: 'Priorität', hint: '-2 bis 1' }, sound: { label: 'Ton' } },
     gotify: { name: 'Gotify', endpoint: { label: 'Adresse mit Token', hint: 'https://…/message?token=…' }, priority: { label: 'Priorität', hint: '0 bis 10' } },
     matrix: { name: 'Matrix', homeserver: { label: 'Server' }, username: { label: 'Benutzername' }, password: { label: 'Passwort' }, room_id: { label: 'Raum-ID' } },
