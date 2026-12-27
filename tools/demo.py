@@ -317,6 +317,8 @@ class World:
                         (n - 3 * HOUR, "New channel: raspberry_hex (0 points)"), (n - 2 * HOUR, "New settings applied"),
                         (n - 1.5 * HOUR, "Join IRC Chat: #mossy_owl")):
             self.log(t, text)
+        self.log(n - 26 * HOUR, "Health check: Connection has a problem. The live connection to Twitch has been down for 6 minutes, the miner keeps trying.", "HEALTH_PROBLEM", "WARNING")
+        self.log(n - 25.8 * HOUR, "Health check: Connection works again (problem lasted 12 min)", "HEALTH_OK")
         self.log(n - 9 * HOUR, "Error with GQLOperations (ChannelPointsContext): Read timed out. (read timeout=20)", level="ERROR")
         self.log(n - 8.5 * HOUR, "Follow list could not be loaded, the channels stay as they are", level="WARNING")
         self.log(n - 4.2 * HOUR, f"Claiming the moment for {b}!", "MOMENT_CLAIM")
@@ -516,12 +518,25 @@ class World:
                         "next_bonus_at": s["bonus"] if s["bonus"] and s["bonus"] > time.time() else None, "drop": drop})
         return out
 
+    def health(self, mc):
+        """The result of the health check, see miner/health.py."""
+        texts = {"miner": "running", "login": "login", "connection": "connection", "twitch": "twitch", "watching": "watching", "points": "points",
+                 "drops": "drops", "alerts": "alerts", "storage": "storage", "tasks": "tasks"}
+        rows = {key: ["ok", text, None] for key, text in texts.items()}
+        if self.status == "rejected":
+            rows["login"] = ["error", "login_rejected", self.now - 12 * MINUTE]
+            rows.update({key: ["idle", "blocked", None] for key in ("watching", "points", "drops")})
+        checked = time.time() - (time.time() - self.since_status) % 60
+        return {"checked": checked, "checks": [{"key": key, "state": state, "since": since, "text": mc.Message(f"health_{text}").pack()}
+                                               for key, (state, text, since) in rows.items()]}
+
     def state(self, mc, settings):
         hidden = set(settings["blacklist"]) | {s["username"] for s in settings["streamers"] if not s["enabled"]}
         now, elapsed = time.time(), time.time() - self.since_status
         out = {"status": self.status, "error": None, "login_problem": False, "login_code": None, "login_expires": None, "started": self.started,
                "uptime_since": self.uptime, "last_active": now, "applied_rev": self.applied, "username": USER, "pending": self.pending,
-               "waiting": False, "total": len(NAMES), "progress": 99, "streamers": [], "slots": [], "heartbeat": now}
+               "waiting": False, "total": len(NAMES), "progress": 99, "streamers": [], "slots": [], "heartbeat": now,
+               "health": self.health(mc) if self.status in ("running", "rejected", "offline") else None}
         if self.status == "running":
             out.update(streamers=self.rows(hidden), slots=self.slot_rows(),
                        guests=[{"name": c.name, "points": c.points, "gained": c.points - c.start, "history": c.history} for c in self.guests])
@@ -687,6 +702,7 @@ def main():
     import app as panel
     import notify
     notify.send_test = lambda name, values, lang=None: None  # the demo sends nothing
+    notify.send_alert = lambda text, event, settings: []
     if args.light:
         prefer_light(panel)
     logging.getLogger("werkzeug").setLevel(logging.ERROR)  # do not report every request

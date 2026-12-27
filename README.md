@@ -23,6 +23,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 - Rules for priority, drops, raids and bets, also per channel
 - New channels you follow are added without a restart
 - Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook
+- Checks itself every minute and tells you when something does not work
 
 > **Before you start:** Automation like this can break Twitch's rules. In the worst case Twitch bans your account. You use it at your own risk.
 

@@ -4,8 +4,9 @@ export default {
     STREAMER_ONLINE: 'Kanal geht live', STREAMER_OFFLINE: 'Kanal geht offline', GAIN_FOR_RAID: 'Punkte durch Raid', GAIN_FOR_CLAIM: 'Punkte durch Bonus', GAIN_FOR_WATCH: 'Punkte durch Zuschauen', GAIN_FOR_WATCH_STREAK: 'Punkte durch Streak',
     BET_WIN: 'Wette gewonnen', BET_LOSE: 'Wette verloren', BET_REFUND: 'Wette erstattet', BET_FILTERS: 'Wette übersprungen', BET_GENERAL: 'Wette allgemein', BET_FAILED: 'Wette fehlgeschlagen', BET_START: 'Wette geplant',
     BONUS_CLAIM: 'Bonus eingesammelt', MOMENT_CLAIM: 'Moment eingesammelt', JOIN_RAID: 'Raid beigetreten', DROP_CLAIM: 'Drop oder Belohnung', DROP_STATUS: 'Drop-Fortschritt', CHAT_MENTION: 'Im Chat erwähnt',
+    HEALTH_PROBLEM: 'Etwas funktioniert nicht', HEALTH_OK: 'Funktioniert wieder',
   },
-  group: { drops: 'Drops', bets: 'Wetten', points: 'Punkte', channels: 'Kanäle', other: 'Sonstiges' },
+  group: { drops: 'Drops', bets: 'Wetten', points: 'Punkte', channels: 'Kanäle', health: 'Health-Check', other: 'Sonstiges' },
   service: {
     telegram: { name: 'Telegram', token: { label: 'Bot-Token', hint: 'Von @BotFather' }, chat_id: { label: 'Chat-ID', hint: 'Zahl oder @kanalname' }, disable_notification: { label: 'Lautlos senden' } },
     discord: { name: 'Discord', webhook_api: { label: 'Webhook-URL', hint: 'Servereinstellungen, Integrationen, Webhooks' } },

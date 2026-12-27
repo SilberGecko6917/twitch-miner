@@ -5,8 +5,16 @@ export default {
   color: { RESET: 'Standard', BLACK: 'Schwarz', RED: 'Rot', GREEN: 'Grün', YELLOW: 'Gelb', BLUE: 'Blau', MAGENTA: 'Magenta', CYAN: 'Cyan', WHITE: 'Weiß' },
   // The page
   area: {
-    appearance: { title: 'Aussehen', text: 'Farben, Sprache, Name und Logo' }, account: { title: 'Konto', text: 'Twitch-Anmeldung und Passwort' }, backup: { title: 'Sicherung', text: 'Sichern, weitergeben, übernehmen' },
+    health: { title: 'Health-Check', text: 'Läuft alles, wie es soll?' }, appearance: { title: 'Aussehen', text: 'Farben, Sprache, Name und Logo' }, account: { title: 'Konto', text: 'Twitch-Anmeldung und Passwort' }, backup: { title: 'Sicherung', text: 'Sichern, weitergeben, übernehmen' },
     logs: { title: 'Protokolldateien', text: 'Umfang, Konsole und Zeitzone' }, more: { title: 'Statistik und Sonstiges', text: 'Aufzeichnung, Version, Laufzeit' },
+  },
+  health: {
+    title: 'Health-Check', text: 'Der Miner prüft sich jede Minute selbst. Hält ein Problem an, bekommst du eine Meldung, und noch eine, wenn es vorbei ist.',
+    good: 'Alles funktioniert.', problems: { one: '{count} Sache funktioniert gerade nicht.', other: '{count} Sachen funktionieren gerade nicht.' },
+    since: 'Aufgefallen {ago}.', checked: 'Zuletzt geprüft {ago}.',
+    waiting: { title: 'Noch kein Ergebnis', text: 'Die erste Prüfung kommt etwa eine Minute nach dem Start.', paused: 'Der Miner ist angehalten. Sobald er wieder läuft, geht die Prüfung weiter.' },
+    state: { ok: 'Gut', warning: 'Prüfen', error: 'Problem', idle: 'Wartet' },
+    check: { miner: 'Miner', login: 'Twitch-Anmeldung', connection: 'Live-Verbindung', twitch: 'Antworten von Twitch', watching: 'Zuschauen', points: 'Punkte', drops: 'Drops', alerts: 'Meldungen', storage: 'Speicherplatz', tasks: 'Aufgaben im Hintergrund' },
   },
   palette: { title: 'Farbe', text: 'Aus einer einzigen Farbe entsteht das ganze Panel. Du siehst jede Wahl sofort, gespeichert wird sie erst mit „Speichern“.', own: 'Eigene Farbe', pickOwn: 'Eigene Farbe wählen', primary: 'Hauptfarbe', secondary: 'Nebenfarbe', tertiary: 'Zusatzfarbe' },
   paletteColor: { violet: 'Violett', indigo: 'Indigo', blue: 'Blau', teal: 'Türkis', green: 'Grün', lime: 'Limette', yellow: 'Gelb', orange: 'Orange', red: 'Rot', pink: 'Pink' },

@@ -110,7 +110,7 @@ assert fields == {"path", "problem"}
 for key, texts in messages.TEXTS.items():
     assert len(texts) == 2 and all(texts), key
     assert set(re.findall(r"\{(\w+)\}", texts[0])) == set(re.findall(r"\{(\w+)\}", texts[1])), key
-source = "".join(p.read_text("utf-8") for p in Path("/app/webui").glob("*.py")) + Path("/app/run.py").read_text("utf-8")
+source = "".join(p.read_text("utf-8") for p in Path("/app/webui").glob("*.py")) + Path("/app/run.py").read_text("utf-8") + Path("/app/health.py").read_text("utf-8")
 unused = {k for k in messages.TEXTS if f'"{k}"' not in source.replace(f'    "{k}": (', "")}
 assert not unused, unused
 e["defaults"]["bet"]["percentage"] = 0
@@ -152,6 +152,19 @@ Reply.status_code = 404
 response = web.post("/api/notify/discord/test", json={"webhook_api": "https://example.com/x", "events": []}, headers=HEAD, base_url="https://localhost")
 assert response.status_code == 502 and "error 404" in response.get_json()["error"]
 ok("test messages speak the language of the panel")
+
+# --- Health check -----------------------------------------------------------
+report = {"checked": now, "checks": [{"key": "points", "state": "warning", "since": now - 60, "text": Message("health_points_none", minutes=50).pack()}]}
+mc.write_json(str(panel.STATE), {"status": "running", "heartbeat": now, "health": report})
+assert get("/api/state")["health"] == {"checked": now, "checks": [{"key": "points", "state": "warning", "since": now - 60, "text": Message("health_points_none", minutes=50).say("en")}]}
+assert "50 Minuten" in get("/api/state", lang="de")["health"]["checks"][0]["text"]
+mc.write_json(str(panel.STATE), {"status": "running", "heartbeat": now - 600, "health": report})
+gone = get("/api/state")["health"]
+assert [(c["key"], c["state"]) for c in gone["checks"]] == [("miner", "error")] and "10 minutes" in gone["checks"][0]["text"], gone
+for quiet in ({"status": "paused", "health": report}, {"status": "running"}, {"status": "running", "health": None}):
+    mc.write_json(str(panel.STATE), {"heartbeat": now, **quiet})
+    assert get("/api/state")["health"] is None, quiet
+ok("the result of the health check arrives in the language of the panel, a miner that is gone is the only problem shown")
 old["hunt"] = {"enabled": True, "games": ["Chess", "Sims"], "skip": ["skipped"]}
 mc.write_json(str(panel.SETTINGS), old)
 

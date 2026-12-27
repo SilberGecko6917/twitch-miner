@@ -1,0 +1,20 @@
+Health check: two events of their own for alerts
+
+Based on: rdavydov/Twitch-Channel-Points-Miner-v2 @ 8a35f87 (version 2.0.7) with 0001-... and 0002-... applied.
+Applied after them in the folder upstream/ while the image is built: patch -p1 < 0003-...
+Changed in December 2026. Every spot is marked LOCAL FIX in the code.
+
+classes/Settings.py
+    HEALTH_PROBLEM and HEALTH_OK, sent by miner/health.py
+
+--- a/TwitchChannelPointsMiner/classes/Settings.py
++++ b/TwitchChannelPointsMiner/classes/Settings.py
+@@ -44,6 +44,8 @@
+     DROP_CLAIM = auto()
+     DROP_STATUS = auto()
+     CHAT_MENTION = auto()
++    HEALTH_PROBLEM = auto()  # LOCAL FIX: see health.py
++    HEALTH_OK = auto()
+ 
+     def __str__(self):
+         return self.name

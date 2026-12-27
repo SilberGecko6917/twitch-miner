@@ -51,6 +51,21 @@ SENDERS = {"telegram": _telegram, "discord": _discord, "webhook": _webhook,
            "matrix": _matrix, "pushover": _pushover, "gotify": _gotify}
 
 
+def send_alert(text, event, settings):
+    """Sends the text through every service that is on and wants this event. Returns the names of those that failed."""
+    failed = []
+    for name, values in settings["notifications"].items():
+        if not values["enabled"] or event not in values["events"]:
+            continue
+        try:
+            good = SENDERS[name](values, text).ok
+        except (requests.RequestException, ValueError):
+            good = False
+        if not good:
+            failed.append(name)
+    return failed
+
+
 def send_test(name, values, lang="en"):
     """None if it worked, otherwise a Message for the panel (never with an address or token)."""
     try:

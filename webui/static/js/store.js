@@ -101,6 +101,8 @@ export function loadedCount() {
   const all = S.state.streamers ?? [];
   return S.state.status === 'loading' ? all.findLastIndex((s) => s.points > 0 || s.online) + 1 : all.length;
 }
+/** What the health check complains about right now */
+export const healthProblems = () => (S.state.health?.checks ?? []).filter((c) => c.state === 'warning' || c.state === 'error');
 export const findChannel = (name) => S.state.streamers?.find((s) => s.name === name);
 /** Like findChannel(), but also knows guests: channels the miner only watches for a drop. They are in the slot, not in the list. */
 export function channelInfo(name) {

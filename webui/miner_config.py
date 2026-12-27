@@ -22,6 +22,7 @@ EVENTS = [
     "GAIN_FOR_WATCH", "GAIN_FOR_WATCH_STREAK", "BET_WIN", "BET_LOSE", "BET_REFUND",
     "BET_FILTERS", "BET_GENERAL", "BET_FAILED", "BET_START", "BONUS_CLAIM",
     "MOMENT_CLAIM", "JOIN_RAID", "DROP_CLAIM", "DROP_STATUS", "CHAT_MENTION",
+    "HEALTH_PROBLEM", "HEALTH_OK",
 ]
 COLORS = ["RESET", "BLACK", "RED", "GREEN", "YELLOW", "BLUE", "MAGENTA", "CYAN", "WHITE"]
 PRIORITIES = ["STREAK", "DROPS", "ORDER", "SUBSCRIBED", "POINTS_ASCENDING", "POINTS_DESCENDING"]
@@ -55,7 +56,8 @@ SECRETS = [
 # part of the secret, Telegram and Pushover have a fixed address.
 TARGETS = {("matrix", "password"): "homeserver"}
 
-_EV = ["BET_WIN", "BET_LOSE", "BET_FAILED", "DROP_CLAIM", "CHAT_MENTION"]
+HEALTH = ["HEALTH_PROBLEM", "HEALTH_OK"]
+_EV = ["BET_WIN", "BET_LOSE", "BET_FAILED", "DROP_CLAIM", "CHAT_MENTION", *HEALTH]
 
 LOGO_LIMIT = 200_000  # characters; the browser shrinks images first
 PNG = "data:image/png;base64,"
@@ -78,7 +80,8 @@ DEFAULTS = {
         "save": True, "console_level": "INFO", "file_level": "INFO",
         "console_username": False, "auto_clear": True, "time_zone": "Europe/Berlin",
         "emoji": True, "less": False, "colored": True,
-        "colors": {**{e: "RESET" for e in EVENTS}, "BET_WIN": "GREEN", "BET_LOSE": "RED"},
+        "colors": {**{e: "RESET" for e in EVENTS}, "BET_WIN": "GREEN", "BET_LOSE": "RED",
+                   "HEALTH_PROBLEM": "RED", "HEALTH_OK": "GREEN"},
     },
     "notifications": {
         "telegram": {"enabled": False, "chat_id": "", "token": "",
@@ -259,10 +262,26 @@ def image_type(data):
     return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
 
 
+def _add_health(raw):
+    """Settings saved before there was a health check: whoever gets alerts gets its alerts, too.
+
+    The panel always saves a color for every event, so a missing one shows that the file is older.
+    Afterwards both events can be switched off like any other.
+    """
+    log, services = (raw.get(k) if isinstance(raw, dict) else None for k in ("logger", "notifications"))
+    colors = log.get("colors") if isinstance(log, dict) else None
+    if not isinstance(colors, dict) or not isinstance(services, dict) or HEALTH[0] in colors:
+        return raw
+    return {**raw, "notifications": {
+        name: {**n, "events": n["events"] + [e for e in HEALTH if e not in n["events"]]}
+        if isinstance(n, dict) and isinstance(n.get("events"), list) and n["events"] else n
+        for name, n in services.items()}}
+
+
 def validate(raw):
     """Returns (cleaned settings, errors as path -> Message)."""
     c = _Check()
-    d = merge(DEFAULTS, raw)
+    d = merge(DEFAULTS, _add_health(raw))
     look = d["appearance"]
     look["name"] = c.text("appearance.name", look["name"], required=True, limit=40)
     if look["logo"] != "" and logo_bytes(look["logo"]) is None:

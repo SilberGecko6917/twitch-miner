@@ -24,6 +24,7 @@ const EVENTS = {
   GAIN_FOR_WATCH_STREAK: ['streak', 'local_fire_department', 'sunny'], GAIN_FOR_RAID: ['raid', 'groups'], JOIN_RAID: ['raid', 'groups'],
   BET_WIN: ['good', 'emoji_events', 'cookie9'], BET_LOSE: ['bets', 'casino'], BET_REFUND: ['bets', 'undo'], BET_FAILED: ['error', 'casino'],
   DROP_CLAIM: ['drop', 'redeem', 'clover4'], DROP_STATUS: ['drop', 'redeem'], CHAT_MENTION: ['chat', 'alternate_email', 'cookie4'], STREAMER_ONLINE: ['live', 'sensors'], STREAMER_OFFLINE: ['quiet', 'tv_off'],
+  HEALTH_PROBLEM: ['error', 'warning', 'cookie4'], HEALTH_OK: ['good', 'verified', 'cookie9'],
 };
 /** Lines without an event, the first match counts. Older logs still hold the German lines of earlier versions. */
 const LINES = [
