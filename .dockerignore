@@ -1,0 +1,13 @@
+# Erst alles ausschließen, damit nie Zugangsdaten ins Image kommen
+*
+!docker
+!miner
+!patches
+!requirements.txt
+!upstream
+!webui
+upstream/.git
+upstream/.github
+upstream/.vscode
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,24 @@
+# Persönliches: Zugangsdaten, Einstellungen, Verläufe
+/config/*
+/cookies/*
+/logs/*
+/analytics/*
+# Die leeren Ordner bleiben im Repo, damit sie dir gehören und nicht root
+!/config/.gitkeep
+!/cookies/.gitkeep
+!/logs/.gitkeep
+!/analytics/.gitkeep
+/.umzug.*/
+/beiseite/
+.env
+docker-compose.override.yml
+docker-compose.override.yaml
+*.bak
+*.tar.gz
+
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+# Arbeitsdateien des Design-Werkzeugs
+/.impeccable/

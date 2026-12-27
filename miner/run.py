@@ -1,0 +1,653 @@
+# -*- coding: utf-8 -*-
+"""Startet den Miner mit den Einstellungen aus config/settings.json: python run.py
+
+Lädt dabei auch die eigenen Erweiterungen (drops_filter, streak_speicher, plaetze, kanal_sync,
+drops_stand, bilder). Sie greifen in die Bibliothek ein, ohne sie zu ändern.
+
+Alle Einstellungen werden in der Weboberfläche geändert, nicht hier. Was ohne
+Neustart geht, wird nach dem Speichern sofort übernommen (apply_live).
+Start, Stopp und Neustart kommen über config/control.json; der aktuelle
+Zustand steht in config/runtime/. Der Prozess beendet sich für einen
+Neustart selbst, Docker startet ihn dann wieder (restart: unless-stopped).
+"""
+import json
+import logging
+import os
+import re
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+
+import miner_config as mc
+import drops_filter  # noqa: F401  Nur Watchtime-Drops, höchstens ein Kanal mit Drop-Vorrang
+import streak_speicher  # noqa: F401  Streaks nach einem Neustart nicht noch mal jagen
+import bilder
+import drops_stand
+import kanal_sync
+import plaetze
+from TwitchChannelPointsMiner import TwitchChannelPointsMiner
+from TwitchChannelPointsMiner.classes.Chat import ChatPresence, ThreadChat
+from TwitchChannelPointsMiner.classes.Discord import Discord
+from TwitchChannelPointsMiner.classes.Gotify import Gotify
+from TwitchChannelPointsMiner.classes.Matrix import Matrix
+from TwitchChannelPointsMiner.classes.Pushover import Pushover
+from TwitchChannelPointsMiner.classes.Settings import Events, FollowersOrder, Priority, Settings
+from TwitchChannelPointsMiner.classes.Telegram import Telegram
+from TwitchChannelPointsMiner.classes.Twitch import Twitch
+from TwitchChannelPointsMiner.classes.Webhook import Webhook
+from TwitchChannelPointsMiner.classes.entities.Bet import (
+    BetSettings, Condition, DelayMode, FilterCondition, Strategy)
+from TwitchChannelPointsMiner.classes.entities.PubsubTopic import PubsubTopic
+from TwitchChannelPointsMiner.classes.entities.Streamer import Streamer, StreamerSettings
+from TwitchChannelPointsMiner.logger import ColorPalette, LoggerSettings
+
+logger = logging.getLogger("miner-ui")
+BASE = Path(__file__).resolve().parent
+CONFIG = BASE / "config"
+SETTINGS, CONTROL = CONFIG / "settings.json", CONFIG / "control.json"
+RUNTIME = CONFIG / "runtime"
+STATE, EVENTS_FILE = RUNTIME / "state.json", RUNTIME / "events.jsonl"
+SESSIONS = RUNTIME / "sessions.json"
+RUNTIME.mkdir(parents=True, exist_ok=True)
+
+STOP_TIMEOUT = 60  # Sekunden, bis ein hängendes Beenden abgebrochen wird
+ACTIVE = ("starting", "loading", "running")  # zählt als Laufzeit
+UPTIME_GAP = 15 * 60  # eine längere Pause setzt die Laufzeit zurück
+KEEP_SESSIONS = 10
+CRASH_PAUSE = 15  # Sekunden vor dem Neustart nach einem Absturz
+LOGIN_PAUSE = 300  # ... und wenn Twitch die Anmeldung ablehnt: Da hilft nur ein Mensch
+
+# --- Geheimnisse aus allen Logs entfernen --------------------------------
+# Der Miner schreibt auf DEBUG das Twitch-Token und urllib3 die Webhook-URLs mit.
+REDACT = [
+    (re.compile(r'("auth_token"\s*:\s*")[^"]+'), r"\1***"),
+    (re.compile(r"((?:access_token|token)=)[^&\s\"']+"), r"\1***"),
+    (re.compile(r"(oauth:|OAuth |Bearer )[A-Za-z0-9]+"), r"\1***"),
+    (re.compile(r"(/bot)\d+:[^/\s\"]+"), r"\1***"),
+    (re.compile(r"(/api/webhooks/)[^\s\"?]+"), r"\1***"),
+]
+_factory = logging.getLogRecordFactory()
+
+
+def _redacting_factory(*args, **kwargs):
+    record = _factory(*args, **kwargs)
+    try:
+        text = record.getMessage()
+    except Exception:
+        return record
+    clean = text
+    for pattern, replacement in REDACT:
+        clean = pattern.sub(replacement, clean)
+    if clean != text:
+        record.msg, record.args = clean, ()
+    return record
+
+
+logging.setLogRecordFactory(_redacting_factory)
+
+
+def archive(old):
+    """Hebt den letzten Stand des vorigen Laufs auf, bevor der neue ihn überschreibt.
+
+    Das Panel sieht nur alle paar Sekunden nach. Ginge der Neustart schneller, fehlten dem
+    Punkte-Tagebuch sonst die letzten Punkte (siehe ledger.finish).
+    """
+    if not old.get("started") or not old.get("streamers"):
+        return
+    sessions = [s for s in mc.read_json(str(SESSIONS), []) or [] if s["started"] != old["started"]]
+    sessions.append({"started": old["started"], "streamers": [
+        {"name": s["name"], "gained": s["gained"], "history": s["history"]}
+        for s in old["streamers"] if s["history"] or s["gained"]]})
+    mc.write_json(str(SESSIONS), sessions[-KEEP_SESSIONS:])
+
+
+def last_seen(old):
+    """Die Kanäle mit ihrem letzten Punktestand, bis neu geladen ist, etwa im gestoppten Zustand."""
+    return [{"name": s["name"], "online": False, "points": s["points"], "gained": 0, "title": None, "game": None,
+             "viewers": None, "history": {}, "watching": False} for s in old.get("streamers", [])]
+
+
+def brief(error):
+    """Fehler zum Vergleichen und Melden, ohne den wechselnden Namen der Zwischendatei."""
+    return f"{type(error).__name__}({error.strerror})" if isinstance(error, OSError) and error.strerror else repr(error)
+
+
+class State:
+    """Zustand für die Weboberfläche."""
+
+    def __init__(self):
+        for rest in RUNTIME.glob(".tmp-*"):  # von einem abgebrochenen Lauf
+            rest.unlink(missing_ok=True)
+        old, channels = mc.read_json(str(STATE), {}) or {}, []
+        try:
+            archive(old)
+            channels = last_seen(old)
+        except (OSError, KeyError, TypeError, AttributeError) as error:
+            print(f"Letzter Stand nicht lesbar: {error!r}", file=sys.stderr, flush=True)
+            old = {}
+        self.lock = threading.Lock()
+        self.problem = None  # letzte Störung beim Schreiben, damit sie nur einmal gemeldet wird
+        self.unsure = {}  # Kanal -> (vorläufiger Startwert, seit wann), siehe _gained
+        self.data = {"status": "starting", "error": None, "login_code": None,
+                     # Twitch lehnt die gespeicherte Anmeldung ab. Gilt, bis eine Anfrage wieder klappt
+                     "login_problem": old.get("login_problem") is True, "login_expires": None, "started": None, "applied_rev": None,
+                     "username": None, "pending": [], "waiting": False,
+                     "total": 0, "progress": 0, "slots": [], "streamers": channels,
+                     # Laufzeit über Neustarts hinweg. Ältere Stände kennen nur started und heartbeat
+                     "uptime_since": old.get("uptime_since") or old.get("started"),
+                     "last_active": old.get("last_active") or (old.get("heartbeat") if old.get("started") else None)}
+        self.miner = None
+        self.applier = None
+
+    def set(self, **values):
+        """Eine volle Platte darf hier nichts aufhalten, der nächste regelmäßige Stand kommt gleich."""
+        with self.lock:
+            self.data.update(values)
+        try:
+            self.write()
+        except OSError as error:
+            if brief(error) != self.problem:
+                self.problem = brief(error)
+                print(f"Zustand nicht gespeichert: {self.problem}", file=sys.stderr, flush=True)
+
+    def _gained(self, start, i, streamer):
+        """Verdient seit dem Start. Ist der Startwert unbekannt (None), zählt nur, was gemeldet wurde.
+
+        Der Startwert wird nachgetragen, sobald der Punktestand da ist. Dafür muss er ein paar
+        Sekunden gleich bleiben: Bei einer Punktemeldung ändert die Bibliothek erst den Kontostand
+        und einen Moment später den Verlauf.
+        """
+        counted = sum(h["amount"] for h in list(streamer.history.values()))
+        if i >= len(start) or streamer.channel_points < 0:
+            return counted if i < len(start) else 0
+        if start[i] is None:
+            now, value = time.time(), streamer.channel_points - counted
+            before, since = self.unsure.get(streamer.username, (None, 0))
+            if value != before:
+                self.unsure[streamer.username] = (value, now)
+            if value != before or now - since < 3:
+                return counted
+            start[i] = value
+        return streamer.channel_points - start[i]
+
+    def _streamers(self):
+        start = self.miner.original_streamers
+        rows = []
+        for i, s in enumerate(list(self.miner.streamers)):
+            stream = s.stream
+            rows.append({
+                "name": s.username, "online": bool(s.is_online),
+                "points": max(0, s.channel_points),  # -1: noch unbekannt
+                "gained": self._gained(start, i, s),
+                "title": stream.title if s.is_online else None,
+                "game": stream.game_name() if s.is_online else None,
+                "viewers": stream.viewers_count if s.is_online else None,
+                "history": {k: dict(v) for k, v in list(s.history.items())},
+            })
+        return rows
+
+    def write(self, sync=False):
+        with self.lock:
+            now = time.time()
+            if self.miner is not None:
+                rows = self.data["streamers"] = self._streamers()
+                slots = self.data["slots"] = plaetze.slots()
+                watched = {s["name"] for s in slots}
+                for row in rows:
+                    row["watching"] = row["name"] in watched
+                if self.data["total"]:
+                    # Zwei Durchläufe: erst Kanal-IDs, dann Punktestände
+                    done = len(rows) + sum(1 for r in rows if r["points"])
+                    self.data["progress"] = min(99, round(50 * done / self.data["total"]))
+                login_problem = getattr(self.miner.twitch, "login_problem", None)
+                if login_problem is not None:
+                    self.data["login_problem"] = login_problem
+                if self.data["status"] in ("loading", "login") and self.miner.ws_pool is not None:
+                    self.data["status"] = "running"
+            if self.data["status"] in ACTIVE:
+                if not self.data["uptime_since"] or now - (self.data["last_active"] or 0) > UPTIME_GAP:
+                    self.data["uptime_since"] = now
+                self.data["last_active"] = now
+            self.data["heartbeat"] = now
+            mc.write_json(str(STATE), self.data, sync)
+
+    def finish(self):
+        """Letzter Stand vor dem Ende des Prozesses."""
+        try:
+            self.write(sync=True)
+            plaetze.sichern(sofort=True)
+            drops_filter.sichern(sofort=True)
+        except Exception as error:
+            print(f"Letzter Stand nicht gespeichert: {error!r}", file=sys.stderr, flush=True)
+
+
+state = State()
+
+
+class EventLog(logging.Handler):
+    """Schreibt INFO und höher als JSON-Zeilen, begrenzt auf KEEP Einträge."""
+
+    KEEP = 3000
+
+    def __init__(self):
+        super().__init__(logging.INFO)
+        lines = self._lines()[-self.KEEP:]
+        self.next_id = (json.loads(lines[-1])["id"] + 1) if lines else 1
+        self._rewrite(lines)
+
+    @staticmethod
+    def _lines():
+        if not EVENTS_FILE.exists():
+            return []
+        good = []
+        for line in EVENTS_FILE.read_text(encoding="utf-8").splitlines():
+            try:
+                json.loads(line)["id"]
+                good.append(line)
+            except (ValueError, KeyError, TypeError):
+                pass
+        return good
+
+    def _rewrite(self, lines):
+        tmp = EVENTS_FILE.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.writelines(line + "\n" for line in lines)
+        os.replace(tmp, EVENTS_FILE)
+        self.count = len(lines)
+
+    def emit(self, record):
+        if record.name.startswith("werkzeug"):
+            return
+        try:
+            text = record.getMessage().strip()
+            code = re.search(r"enter this code: (\S+)", text)
+            if code:
+                # Zustand aktualisieren, ohne auf das Schreiben der Datei zu warten
+                state.data.update(status="login", login_code=code.group(1),
+                                  login_expires=time.time() + 1800)
+            elif record.funcName in ("run", "mine") and text.startswith(("Load ", "Loading data")):
+                state.data.update(status="loading", login_code=None, login_expires=None)
+                total = re.match(r"Loading data for (\d+)", text)
+                if total:
+                    state.data["total"] = int(total.group(1))
+            event = getattr(record, "event", None)
+            entry = {"id": self.next_id, "t": record.created, "level": record.levelname,
+                     "event": str(event) if event else None, "msg": text[:2000]}
+            self.next_id += 1
+            with open(EVENTS_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            self.count += 1
+            if self.count > self.KEEP * 2:
+                self._rewrite(self._lines()[-self.KEEP:])
+        except Exception:
+            self.handleError(record)
+
+
+def control():
+    data = mc.read_json(CONTROL, {})
+    return data if isinstance(data, dict) else {}
+
+
+# --- Einstellungen in Miner-Objekte übersetzen ----------------------------
+# Trifft immer zu. None würde der Miner als "Standardfilter übernehmen" verstehen.
+NO_FILTER = {"by": "total_users", "where": "GTE", "value": 0}
+NOTIFIERS = {"telegram": Telegram, "discord": Discord, "webhook": Webhook,
+             "matrix": Matrix, "pushover": Pushover, "gotify": Gotify}
+TOPICS = {"follow_raid": "raid", "make_predictions": "predictions-channel-v1",
+          "claim_moments": "community-moments-channel-v1",
+          "community_goals": "community-points-channel-v1"}
+
+
+def shielded(send):
+    """Ein Dienst, der nicht antwortet, kostet nur diese Nachricht.
+
+    Verschickt wird im einzigen Thread, der das Protokoll schreibt. Ungefangen landete der Fehler
+    samt Adresse und Token auf der Konsole, deshalb steht hier nur seine Art.
+    """
+    def guarded(self, message, event):
+        try:
+            send(self, message, event)
+        except Exception as error:
+            logger.warning(f"{type(self).__name__}: Nachricht nicht verschickt ({type(error).__name__})")
+
+    return guarded
+
+
+for _service in NOTIFIERS.values():
+    _service.send = shielded(_service.send)
+
+
+def effective(settings, name=None):
+    """Standardwerte plus Abweichungen des Streamers."""
+    result = {**settings["defaults"], "bet": dict(settings["defaults"]["bet"])}
+    for s in settings["streamers"]:
+        if s["username"] == name:
+            result.update({k: v for k, v in s["overrides"].items() if k != "bet"})
+            result["bet"].update(s["overrides"].get("bet", {}))
+    return result
+
+
+def bet_values(bet):
+    values = dict(bet)
+    flt = values.pop("filter")
+    flt = flt if flt["enabled"] else NO_FILTER
+    values["filter_condition"] = FilterCondition(
+        by=flt["by"], where=Condition[flt["where"]], value=flt["value"])
+    values["strategy"] = Strategy[values["strategy"]]
+    values["delay_mode"] = DelayMode[values["delay_mode"]]
+    return values
+
+
+def streamer_settings(values):
+    values = dict(values)
+    bet = BetSettings(**bet_values(values.pop("bet")))
+    return StreamerSettings(chat=ChatPresence[values.pop("chat")], bet=bet, **values)
+
+
+def notifier(name, values):
+    values = dict(values)
+    if not values.pop("enabled"):
+        return None
+    values["events"] = [Events[e] for e in values["events"]]
+    if name == "telegram" and not values["chat_id"].startswith("@"):
+        values["chat_id"] = int(values["chat_id"])
+    try:
+        return NOTIFIERS[name](**values)
+    except Exception as error:  # z. B. Matrix-Server nicht erreichbar
+        logger.error(f"{name}: Benachrichtigungen nicht verfügbar ({type(error).__name__})")
+        return None
+
+
+def build(settings):
+    log = dict(settings["logger"])
+    colors = log.pop("colors")
+    log["console_level"] = getattr(logging, log["console_level"])
+    log["file_level"] = getattr(logging, log["file_level"])
+    miner = TwitchChannelPointsMiner(
+        username=settings["username"],
+        claim_drops_startup=settings["claim_drops_startup"],
+        priority=[Priority[p] for p in settings["priority"]],
+        enable_analytics=settings["analytics"]["enabled"],
+        disable_ssl_cert_verification=settings["disable_ssl_cert_verification"],
+        disable_at_in_nickname=settings["disable_at_in_nickname"],
+        logger_settings=LoggerSettings(
+            color_palette=ColorPalette(**colors), **log,
+            **{name: notifier(name, n) for name, n in settings["notifications"].items()}),
+        streamer_settings=streamer_settings(settings["defaults"]),
+    )
+    targets = dict(
+        streamers=[
+            Streamer(s["username"], settings=streamer_settings(effective(settings, s["username"])))
+            for s in settings["streamers"] if s["enabled"]
+        ],
+        blacklist=settings["blacklist"]
+        + [s["username"] for s in settings["streamers"] if not s["enabled"]],
+        followers=settings["followers"],
+        followers_order=FollowersOrder[settings["followers_order"]],
+    )
+    return miner, targets
+
+
+# --- Änderungen im laufenden Betrieb --------------------------------------
+def gate(method, switch):
+    """Der Miner prüft diese Schalter nur beim Start; hier wirkt "Aus" sofort."""
+    original = getattr(Twitch, method)
+
+    def guarded(self, target, *args):
+        streamer = getattr(target, "streamer", target)
+        if getattr(streamer.settings, switch):
+            return original(self, target, *args)
+
+    setattr(Twitch, method, guarded)
+
+
+gate("make_predictions", "make_predictions")
+gate("update_raid", "follow_raid")
+gate("claim_moment", "claim_moments")
+
+
+def restart_part(settings):
+    """Alles, was der Miner nur beim Start liest: Bereich -> Wert."""
+    log = {k: v for k, v in settings["logger"].items() if k != "colors"}
+    return {
+        "Twitch-Konto": settings["username"],
+        "Kanalliste": [
+            [s["username"] for s in settings["streamers"] if s["enabled"]],
+            sorted(settings["blacklist"]
+                   + [s["username"] for s in settings["streamers"] if not s["enabled"]]),
+            settings["followers"], settings["followers_order"] if settings["followers"] else None],
+        "Protokoll": log,
+        "Statistik": settings["analytics"],
+        "Zertifikatsprüfung": settings["disable_ssl_cert_verification"],
+    }
+
+
+def topics(miner):
+    return {str(t) for ws in miner.ws_pool.ws for t in ws.topics}
+
+
+def ready(miner):
+    """Erst wenn der Miner selbst alle Kanäle abonniert hat."""
+    if miner.ws_pool is None:
+        return False
+    if not miner.streamers:  # noch keine Kanäle: Der Kanal-Sync trägt sie ein, sobald es welche gibt
+        return any(t.startswith("community-points-user-v1.") for t in topics(miner))
+    last = PubsubTopic("video-playback-by-id", streamer=miner.streamers[-1])
+    return str(last) in topics(miner)
+
+
+def start_drops(miner, lock=threading.Lock()):
+    """Der Abgleich der Drops läuft erst, wenn ein Kanal ihn braucht."""
+    with lock:  # Kanal-Sync und Einstellungen können gleichzeitig hier ankommen
+        if miner.sync_campaigns_thread is None and any(s.settings.claim_drops for s in miner.streamers):
+            miner.start_sync_campaigns()
+
+
+def apply_live(miner, old, new):
+    """Übernimmt alles, was ohne Neustart geht."""
+    miner.priority[:] = [Priority[p] for p in new["priority"]]
+    Settings.disable_at_in_nickname = new["disable_at_in_nickname"]
+    Settings.logger.color_palette = ColorPalette(**new["logger"]["colors"])
+    for name, values in new["notifications"].items():
+        if values != old["notifications"][name]:
+            setattr(Settings.logger, name, notifier(name, values))
+
+    known, pool = topics(miner), miner.ws_pool
+
+    def subscribe(topic):
+        if str(topic) not in known:
+            known.add(str(topic))
+            pool.submit(topic)
+
+    for streamer in list(miner.streamers):
+        before, after = effective(old, streamer.username), effective(new, streamer.username)
+        if before == after:
+            continue
+        # Objekte behalten: laufende Wetten verweisen auf dieselben Einstellungen
+        for key, value in bet_values(after["bet"]).items():
+            setattr(streamer.settings.bet, key, value)
+        for key in mc.SWITCHES:
+            setattr(streamer.settings, key, after[key])
+        for key, topic in TOPICS.items():
+            if after[key]:
+                subscribe(PubsubTopic(topic, streamer=streamer))
+        if after["make_predictions"]:
+            subscribe(PubsubTopic("predictions-user-v1",
+                                  user_id=miner.twitch.twitch_login.get_user_id()))
+        if before["chat"] != after["chat"]:
+            streamer.settings.chat = ChatPresence[after["chat"]]
+            if after["chat"] == "NEVER":
+                streamer.leave_chat()
+            else:
+                if streamer.irc_chat is None:
+                    streamer.irc_chat = ThreadChat(
+                        miner.username, miner.twitch.twitch_login.get_auth_token(), streamer.username)
+                streamer.toggle_chat()
+
+
+class Applier:
+    """Vergleicht gespeicherte mit aktiven Einstellungen und übernimmt Änderungen."""
+
+    def __init__(self, settings):
+        self.started_with = self.active = settings
+        self.mtime = None
+
+    def check(self):
+        mtime = SETTINGS.stat().st_mtime_ns
+        if mtime == self.mtime:
+            return
+        new, errors = mc.validate(mc.read_json(SETTINGS, {}) or {})
+        if errors:
+            self.mtime = mtime
+            return
+        if new != self.active:
+            if state.miner is None or not ready(state.miner):
+                state.set(waiting=True)  # nach dem Laden erneut versuchen
+                return
+            apply_live(state.miner, self.active, new)
+            self.active = new
+            logger.info("Neue Einstellungen übernommen")
+        self.mtime = mtime
+        a, b = restart_part(self.started_with), restart_part(new)
+        pending = [key for key in a if a[key] != b[key]]
+        if state.miner is not None and ready(state.miner):
+            start_drops(state.miner)
+        state.set(applied_rev=mc.revision(new), pending=pending, waiting=False)
+
+
+def watch(initial, running):
+    """Reagiert auf Stopp, Neustart und geänderte Einstellungen."""
+    ticks, problems = 0, {}
+
+    def attempt(name, task):
+        """Jede Aufgabe für sich: Hakt eine, laufen Herzschlag und Stopp trotzdem weiter."""
+        try:
+            result, problem = task(), None
+        except Exception as error:
+            result, problem = None, brief(error)
+        if problem and problem != problems.get(name):  # denselben Fehler nur einmal melden
+            logger.error(f"{name}: {problem}", exc_info=True)
+        problems[name] = problem
+        return result
+
+    def stop_wanted():
+        now = control()
+        return bool(now.get("paused")) or now.get("restart") != initial.get("restart")
+
+    while True:
+        time.sleep(1)
+        if attempt("control.json nicht lesbar", stop_wanted):
+            attempt("Zustand nicht gespeichert", lambda: state.set(status="stopping"))
+            if running.is_set():
+                os.kill(os.getpid(), signal.SIGTERM)
+                # Das saubere Ende beendet den Prozess. Hängt es, ist nach STOP_TIMEOUT Schluss
+                for _ in range(STOP_TIMEOUT // 5):
+                    time.sleep(5)
+                    state.finish()
+            os._exit(0)
+        ticks += 1
+        if state.applier is not None:
+            attempt("Einstellungen nicht übernommen", state.applier.check)
+        if ticks % 5 == 0:
+            attempt("Zustand nicht gespeichert", state.write)
+            attempt("Plätze nicht gespeichert", plaetze.sichern)
+
+
+def wait_while_paused():
+    while control().get("paused"):
+        state.set(status="paused")
+        time.sleep(2)
+
+
+def load_settings():
+    """Wartet, bis gültige Einstellungen vorliegen."""
+    while True:
+        raw = mc.read_json(SETTINGS)
+        settings, errors = mc.validate(raw or {})
+        if raw is not None and not errors:
+            return settings
+        broken = sorted(CONFIG.glob(f"{SETTINGS.name}.defekt-*"))
+        if raw is not None:
+            problem = "; ".join(f"{path}: {text}" for path, text in list(errors.items())[:5])
+        elif broken:
+            problem = (f"settings.json war beschädigt und liegt jetzt als config/{broken[-1].name} daneben. "
+                       "Bitte eine Sicherung einspielen oder neu speichern.")
+        else:
+            problem = "Noch keine Einstellungen gespeichert."
+        state.set(status="error", error=problem)
+        time.sleep(3)
+
+
+def check_analytics(folder):
+    """Legt halb geschriebene Verlaufsdateien zur Seite.
+
+    An so einer Datei bricht die Bibliothek bei jeder Punktemeldung ab, noch bevor sie gezählt ist.
+    """
+    for path in folder.glob("*.json"):
+        with open(path, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - 64))
+            if not f.read().rstrip().endswith(b"}"):
+                mc.set_aside(str(path))
+
+
+def main():
+    os.chdir(BASE)  # die Bibliothek legt cookies/, logs/ und analytics/ im Arbeitsordner an
+    # Bis der Miner seine eigene Behandlung einrichtet. Als erster Prozess im Container
+    # würde Python das Signal sonst übergehen
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    kanal_sync.starten(sys.modules[__name__])
+    wait_while_paused()
+    initial, running = control(), threading.Event()
+    threading.Thread(target=watch, args=(initial, running), name="Control", daemon=True).start()
+    settings = load_settings()
+
+    if initial.get("relogin"):
+        # In der Oberfläche bestätigt: gespeicherte Anmeldung verwerfen. Erst den Auftrag abhaken,
+        # sonst meldete sich der Miner bei voller Platte nach jedem Neustart wieder ab
+        initial.pop("relogin")
+        mc.write_json(str(CONTROL), initial)
+        (BASE / "cookies" / f"{settings['username']}.pkl").unlink(missing_ok=True)
+        state.data["login_problem"] = False
+
+    logging.getLogger().addHandler(EventLog())
+    state.set(status="starting", error=None, started=time.time(), streamers=[],
+              applied_rev=mc.revision(settings), username=settings["username"])
+    if settings["analytics"]["enabled"]:
+        check_analytics(BASE / "analytics" / settings["username"])
+    miner, targets = build(settings)
+    if settings["analytics"]["enabled"]:
+        try:
+            miner.analytics(host="0.0.0.0", port=5000, refresh=settings["analytics"]["refresh"],
+                            days_ago=settings["analytics"]["days_ago"])
+        except Exception as error:  # lädt beim ersten Start Dateien von GitHub
+            logger.error(f"Altes Dashboard nicht verfügbar ({type(error).__name__})")
+    plaetze.verbinden(miner)
+    state.miner, state.applier = miner, Applier(settings)
+    running.set()
+    module = sys.modules[__name__]
+    drops_stand.starten(module)
+    bilder.starten(module)
+    try:
+        # run() statt mine(): mine() reicht followers_order nicht weiter
+        miner.run(**targets)
+        problem = "hat sich beendet"
+    except Exception as error:
+        problem = f"ist abgestürzt: {error!r}"
+        logger.error("Unerwarteter Fehler", exc_info=True)
+    finally:  # auch beim sauberen Ende, das hier als SystemExit vorbeikommt
+        state.finish()
+    # Bis hier kommt nur ein Fehler. Andere Threads laufen noch, der Prozess bliebe halb tot
+    # stehen und sähe gesund aus. Deshalb ganz beenden, Docker startet ihn neu
+    pause = LOGIN_PAUSE if state.data["login_problem"] else CRASH_PAUSE
+    logger.error(f"Der Miner {problem}. Neustart in {pause} Sekunden")
+    time.sleep(pause)
+    state.finish()
+    os._exit(1)
+
+
+if __name__ == "__main__":
+    main()

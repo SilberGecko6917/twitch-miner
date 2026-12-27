@@ -1,0 +1,77 @@
+/* Übersicht und Kanaldetails, passend zu js/pages/uebersicht.js und js/kanalblatt.js. */
+
+/* --- Bühne: die zwei Plätze und was heute zusammenkam --- */
+.ue-buehne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.ue-plaetze { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--luecke); }
+.ue-platz { --p-rund: var(--r-xl); position: relative; display: grid; gap: 10px; align-content: space-between; min-width: 0; padding: 16px; border-radius: var(--p-rund); container: platz / inline-size; background: var(--md-primary-container); color: var(--md-on-primary-container); transition: border-radius var(--spatial-fast), background-color var(--effects-slow), color var(--effects-slow); }
+.ue-platz:nth-child(2) { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); } .ue-platz.ue-frei { background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.ue-platz:has(.ue-platz-name:active) { border-radius: 56px; }
+.ue-platz-kopf { display: flex; align-items: center; gap: 16px; min-width: 0; } .ue-platz-bild { flex: none; } .ue-platz .profil { width: 92px; height: 92px; } .ue-platz .profil .grund { fill: color-mix(in srgb, currentColor 16%, transparent); } .ue-platz .profil text { fill: currentColor; }
+.ue-platz-text { flex: 1; min-width: 0; display: grid; gap: 1px; } .ue-platz h2 { min-width: 0; font: var(--title-l); font-variation-settings: 'ROND' 100; } .ue-platz-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ue-platz-name::after { content: ''; position: absolute; inset: 0; border-radius: var(--p-rund); transition: background-color var(--effects-fast); } .ue-platz-name:focus-visible { outline: none; } .ue-platz-name:focus-visible::after { outline: 3px solid var(--md-secondary); outline-offset: 2px; }
+@media (hover: hover) { .ue-platz-name:hover::after { background: color-mix(in srgb, currentColor var(--hover), transparent); } }
+.ue-platz-spiel { font: var(--body-s); } .ue-platz-grund { margin-top: 5px; } .ue-platz .etikett { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+.ue-platz-fuss { display: grid; gap: 6px; } .ue-platz-zeile { display: flex; justify-content: space-between; gap: 12px; min-width: 0; } .ue-platz-zeile > span { white-space: nowrap; } .ue-platz-bonus { font-weight: 600; } @container platz (width < 280px) { .ue-wort { display: none; } } .ue-platz .welle { color: inherit; }
+.ue-platz-drop { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; margin-bottom: 6px; } .ue-platz-drop > .icon { width: 20px; height: 20px; } .ue-platz-drop b { font-weight: 600; } .ue-platz-drop > .welle { grid-column: 1 / -1; } .ue-platz-drop > .klein { grid-column: 2; }
+.ue-leer { display: flex; align-items: center; gap: 16px; min-height: 100%; } .ue-leer .formflaeche { flex: none; margin: 0; width: 92px; height: 92px; } .ue-leer p { margin-top: 4px; color: var(--md-on-surface-variant); max-width: 40ch; }
+/* Kanalwechsel: nur diese Karte federt, das Profilbild verwandelt seine Form (Skript) */
+.ue-platz.ue-wechselt { animation: platzwechsel var(--spatial-slow); } .ue-platz.ue-wechselt :is(.ue-platz-fuss, .ue-leer) { animation: platzinhalt 400ms cubic-bezier(.2, 0, 0, 1); } .ue-platz.ue-wechselt .ue-platz-text { animation: platztext 400ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes platzwechsel { from { scale: .96; border-radius: 72px; } } @keyframes platzinhalt { from { opacity: 0; translate: 16px 0; } } @keyframes platztext { from { opacity: 0; } }
+.ue-ruhe { display: flex; align-items: center; gap: 24px; min-height: 200px; padding: 24px; border-radius: var(--r-xl); background: var(--md-surface-container); } .ue-ruhe > :first-child { flex: none; margin: 0; } .ue-ruhe h2 { font: var(--headline-s); font-variation-settings: 'ROND' 100; } .ue-ruhe p { margin-top: 4px; color: var(--md-on-surface-variant); max-width: 52ch; } .ue-ruhe .knopf { margin-top: 16px; }
+
+/* Heute */
+.ue-heute { display: grid; gap: 14px; min-width: 0; align-content: start; } .ue-heute-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 4px; } .ue-zahl { font: var(--display-m); font-variation-settings: 'ROND' 100; letter-spacing: -.01em; }
+.ue-woher { display: grid; gap: 10px; } .ue-heute .herkunftsliste { padding: 0 4px; }
+.ue-fakten { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 0 4px; } .ue-fakten dt { font: var(--body-s); color: var(--md-on-surface-variant); } .ue-fakten dd { margin: 0; font: var(--title-m); } .ue-fakten small { font: var(--body-m); color: var(--md-on-surface-variant); }
+
+@container seite (width >= 600px) {
+  .ue-plaetze:not(.ue-ruht) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ue-platz { --p-rund: var(--r-xl2); padding: 20px; gap: 20px; }
+  .ue-heute { grid-template-columns: auto minmax(0, 1fr); gap: 16px 32px; padding: 24px; border-radius: var(--r-xl); background: var(--md-surface-container-low); } .ue-heute-kopf { display: block; } .ue-zahl { font: var(--display-l); font-variation-settings: 'ROND' 100; } .ue-woher { align-content: center; } .ue-fakten { grid-column: 1 / -1; justify-content: start; gap: 8px 48px; }
+}
+@container platz (width >= 400px) { .ue-platz-kopf { gap: 20px; } .ue-platz :is(.profil, .ue-leer .formflaeche) { width: 128px; height: 128px; } .ue-platz h2 { font: var(--headline-m); font-variation-settings: 'ROND' 100; } .ue-platz-text { gap: 2px; } .ue-platz-spiel { font: var(--body-m); } .ue-platz-grund { margin-top: 8px; } }
+@container seite (width >= 1100px) {
+  .ue-buehne { grid-template-columns: minmax(0, 1fr) 336px; gap: 24px 16px; } .ue-heute { grid-template-columns: minmax(0, 1fr); align-content: space-between; } .ue-woher { align-content: start; }
+  .ue-heute .herkunftsliste { display: grid; gap: 0; } .ue-heute .herkunftsliste li { min-height: 28px; } .ue-heute .herkunftsliste .name { flex: 1; } .ue-fakten { justify-content: space-between; gap: 8px 16px; }
+}
+/* Neben „Heute“ sind die Karten hoch: Bild oben, Grund daneben, Text darunter */
+@container seite (width >= 1100px) {
+  .ue-platz-kopf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } .ue-platz .profil, .ue-leer .formflaeche { width: 136px !important; height: 136px !important; } .ue-platz h2 { font: var(--headline-m); font-variation-settings: 'ROND' 100; } .ue-platz-spiel { font: var(--body-m); }
+  .ue-platz-grund { position: absolute; top: 20px; right: 20px; margin: 0; } .ue-leer { flex-direction: column; align-items: start; justify-content: space-between; }
+}
+@container seite (width >= 1300px) { .ue-buehne { grid-template-columns: minmax(0, 1fr) 380px; } }
+
+/* --- Verläufe --- */
+.ue-verlaeufe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 16px; } .ue-verlaeufe .karte { --dia-grund: var(--md-surface-container-low); padding: 16px; } @container seite (width >= 960px) { .ue-verlaeufe { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ue-verlaeufe .karte { --dia-hoehe: 280px; padding: 20px; } }
+.ue-verlaeufe .kopf { flex-basis: 120px; } .ue-verlaeufe header { column-gap: 8px; } .ue-verlaeufe .gruppe > button { padding: 0 10px; } @container seite (width >= 1100px) { .ue-verlaeufe .gruppe > button { padding: 0 14px; } } .ue-verlauf-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 48px; margin-bottom: 12px; } .ue-kanalwahl { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; min-width: 0; } .ue-kanalwahl .auswahl { min-width: 0; max-width: 220px; }
+.dia-box { display: grid; gap: 12px; align-content: start; transition: opacity var(--effects); } .dia-wartet { opacity: .5; } .dia-leer { display: grid; place-items: center; height: calc(var(--dia-hoehe, 240px) + 32px); padding: 16px; text-align: center; }
+.dia-box .dia-legende { min-height: 20px; }
+@container seite (width < 600px) { .ue-verlaeufe .aktionen, .abschnitt .aktionen:has(.kl-zeitraum) { width: 100%; } .ue-verlaeufe .gruppe, .gruppe.kl-zeitraum { flex: 1; } .ue-verlaeufe .gruppe > button, .gruppe.kl-zeitraum > button { flex: 1; padding: 0 6px; } }
+
+/* --- Kanalliste --- */
+.kl-problem:empty { display: none; } .dia-leer > .hinweis { width: min(100%, 440px); text-align: left; } .kl-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .kl-leiste .suche { min-width: 0; } .kl-knoepfe { display: flex; gap: 8px; margin-left: auto; } .kl-leer { padding: 40px 16px; text-align: center; border-radius: var(--r-l2); background: var(--md-surface-container-low); } .kl-mehr { justify-self: center; }
+.kl { transition: opacity var(--effects); } .kl-null { color: var(--md-on-surface-variant); }
+.kl-bild { position: relative; display: block; } .kl-bild .profil { width: 36px; height: 36px; } .kl-bild.live::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; border-radius: 50%; background: var(--live); border: 3px solid var(--kl-grund, var(--md-surface-container)); }
+.kl-auge { width: 18px; height: 18px; color: var(--md-primary); }
+
+/* Handy: verbundene Liste */
+.als-liste { display: grid; gap: 2px; } .als-liste .kl-bild .profil { width: 40px; height: 40px; } .als-liste .titel { display: flex; align-items: center; gap: 6px; } .als-liste .kl-werte { display: grid; justify-items: end; font-variant-numeric: tabular-nums; white-space: nowrap; } .kl-werte b { font: var(--title-m); } .kl-werte .leise { font: var(--body-s); }
+.als-liste > .kl-summen { min-height: 56px; background: var(--md-surface-container-high); border-radius: var(--r-l2) var(--r-l2) var(--r-xs) var(--r-xs); } .als-liste > .liste > .zeile:nth-child(1 of :not([hidden])) { border-top-left-radius: var(--r-xs); border-top-right-radius: var(--r-xs); }
+@container seite (width < 600px) { .ue-verlaeufe .ue-verlauf-kopf { min-height: 0; } .kl-leiste .suche { max-width: none; order: -2; flex: 1; min-width: 0; } .kl-knoepfe { order: -1; } .kl-knoepfe .knopf { width: 48px; height: 48px; } .kl-leiste .chips { width: 100%; } }
+
+/* PC: Tabelle. Kopf und Summen bleiben unter der Kopfleiste stehen. */
+.kl:is(.als-tabelle, .als-weit) { --kl-grund: var(--md-surface-container-low); } .kl table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.kl :is(th, td) { padding: 0 8px; text-align: right; } .kl th:first-child, .kl td:first-child { padding-left: 16px; text-align: left; } .kl th:last-child, .kl td:last-child { padding-right: 16px; }
+.kl thead th, .kl thead td { position: sticky; z-index: 2; background: var(--md-surface-container-high); font: var(--label-m); white-space: nowrap; } .kl-kopf th { top: 72px; height: 44px; width: 88px; color: var(--md-on-surface-variant); } .kl-kopf th:is([data-nach=points], [data-nach=sum]) { width: 108px; } .kl-kopf th:last-child { width: 96px; } .kl-kopf th:first-child { width: auto; } .kl-kopf th:not([data-nach]) { width: 26%; text-align: left; }
+/* Runde Ecken als Verlauf: So scheinen beim Scrollen keine Zeilen dahinter durch */
+.kl-kopf th:is(:first-child, :last-child) { background: radial-gradient(circle at var(--ecke) 100%, var(--md-surface-container-high) 19.5px, var(--md-surface) 20px) var(--seite) 0 / 20px 20px no-repeat, var(--md-surface-container-high); } .kl-kopf th:first-child { --ecke: 100%; --seite: 0; } .kl-kopf th:last-child { --ecke: 0; --seite: 100%; }
+.kl .kl-summen > * { top: 116px; height: 48px; padding-bottom: 6px; font: var(--label-l) !important; color: var(--md-on-surface); } .kl .kl-summen small { font: var(--body-s); }
+.kl-kopf button { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; font: inherit; color: inherit; border-radius: 8px; } .kl-kopf button .icon { width: 16px; height: 16px; opacity: 0; transition: rotate var(--spatial-fast), opacity var(--effects); } .kl-kopf th:first-child button { flex-direction: row-reverse; } .kl-kopf button:hover { color: var(--md-on-surface); } .kl-kopf button:hover .icon { opacity: .5; }
+.kl-kopf [aria-sort] { color: var(--md-primary) !important; } .kl-kopf [aria-sort] .icon { opacity: 1 !important; } .kl-kopf .auf .icon { rotate: 180deg; }
+.kl tbody td { height: 52px; background: var(--md-surface-container-low); border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent); transition: background-color var(--effects-fast); } .kl tbody tr { cursor: pointer; } @media (hover: hover) { .kl tbody tr:hover { --kl-grund: var(--md-surface-container-high); } .kl tbody tr:hover td { background: var(--md-surface-container-high); } }
+.kl tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-l2); } .kl tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-l2); }
+.kl td small { display: block; font: var(--body-s); color: var(--md-on-surface-variant); } .kl .kl-stark { font-weight: 600; } .kl .kl-strom { text-align: left; color: var(--md-on-surface-variant); }
+.kl-kanal { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; } .kl tbody tr:has(.kl-name:focus-visible) { outline: 3px solid var(--md-secondary); outline-offset: -3px; } .kl-name:focus-visible { outline: none; } .kl-titel { display: flex; align-items: center; gap: 6px; min-width: 0; } .kl-name { font: var(--title-s); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Kanaldetails --- */
+.kb-kopf { display: flex; align-items: center; gap: 20px; padding: 0 8px; } .kb-wer { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; } .kb-konto { padding: 0 8px; } .kb-konto b { font: var(--display-s); font-variation-settings: 'ROND' 100; } .kb-aktionen { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px; } .kanalblatt .blatt-inhalt > div:empty { display: none; }
+.kb-teil { --dia-grund: var(--md-surface-container); display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--r-l2); background: var(--md-surface-container); } .kb-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; } .kb-zeile > .gruppe { flex: 1; } .kb-zeile > .gruppe > button { flex: 1; padding: 0 6px; } .kb-summe b { font: var(--headline-s); font-variation-settings: 'ROND' 100; }

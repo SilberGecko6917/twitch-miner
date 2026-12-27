@@ -1,0 +1,281 @@
+Drops zählen wieder, zweiter Platz bleibt nicht leer, Aussetzer halten den Miner nicht an
+
+Grundlage: rdavydov/Twitch-Channel-Points-Miner-v2 @ 8a35f87 (Version 2.0.7).
+Wird beim Bau des Images im Ordner upstream/ angewendet: patch -p1 < 0001-…
+Geändert im Dezember 2026.
+
+Was geändert wird, alles in classes/Twitch.py:
+
+1. Wiedergabe über hls_playback.py
+   Twitch zählt Drop-Minuten seit Oktober 2026 nur noch, wenn jedes Video-Stück abgerufen
+   wird wie bei einem echten Player (Fehlerbericht #846 beim Original). Die alte Abfrage
+   eines einzelnen Stücks alle 20 Sekunden entfällt. Das Modul liegt in miner/.
+2. Zeitlimit von 20 Sekunden für Anfragen an Twitch
+   Ohne Limit konnte eine hängende Verbindung den ganzen Miner anhalten.
+3. Client-Version nur einmal pro Stunde nachsehen
+   Bisher wurde vor jeder einzelnen Anfrage die ganze Startseite von twitch.tv geladen.
+   Nach einem Fehler gibt es frühestens nach 5 Minuten den nächsten Versuch.
+4. Zweiter Platz
+   Die Regeln „Reihenfolge“, „Punkte“ und „Abo“ zählten schon gewählte Kanäle noch mal
+   mit. Dadurch blieb der zweite Platz oft leer.
+5. Pause auch nach einem Fehler
+   Jeder Abbruch in der Schau-Schleife übersprang die Pause danach.
+6. Verschwundener Kanal
+   Gibt es einen Kanal während des Laufs nicht mehr, steht das im Protokoll, statt die
+   Hauptschleife zu beenden.
+7. Drops-Abgleich
+   Ein unerwarteter Fehler beendete den Thread still, danach wurden bis zum Neustart
+   keine Drops mehr abgeholt. Jetzt steht er im Protokoll und es geht weiter.
+
+--- a/TwitchChannelPointsMiner/classes/Twitch.py
++++ b/TwitchChannelPointsMiner/classes/Twitch.py
+@@ -12,6 +12,7 @@
+ import string
+ import time
+ import requests
++from hls_playback import HLSPlayback
+ import validators
+ # import json
+ 
+@@ -63,6 +64,8 @@
+         # "integrity_expire",
+         "client_session",
+         "client_version",
++        "client_version_until",
++        "hls",
+         "twilight_build_id_pattern",
+     ]
+ 
+@@ -82,6 +85,8 @@
+         # self.integrity_expire = 0
+         self.client_session = token_hex(16)
+         self.client_version = CLIENT_VERSION
++        self.client_version_until = 0
++        self.hls = HLSPlayback(self)
+         self.twilight_build_id_pattern = re.compile(
+             r'window\.__twilightBuildID\s*=\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"'
+         )
+@@ -141,13 +146,14 @@
+             headers = {"User-Agent": USER_AGENTS["Linux"]["FIREFOX"]}
+ 
+             main_page_request = requests.get(
+-                streamer.streamer_url, headers=headers)
++                streamer.streamer_url, headers=headers, timeout=20)
+             response = main_page_request.text
+             # logger.info(response)
+             regex_settings = "(https://static.twitchcdn.net/config/settings.*?js|https://assets.twitch.tv/config/settings.*?.js)"
+             settings_url = re.search(regex_settings, response).group(1)
+ 
+-            settings_request = requests.get(settings_url, headers=headers)
++            settings_request = requests.get(
++                settings_url, headers=headers, timeout=20)
+             response = settings_request.text
+             regex_spade = '"spade_url":"(.*?)"'
+             streamer.stream.spade_url = re.search(
+@@ -287,6 +293,7 @@
+                     "User-Agent": self.user_agent,
+                     "X-Device-Id": self.device_id,
+                 },
++                timeout=20,
+             )
+             logger.debug(
+                 f"Data: {json_data}, Status code: {response.status_code}, Content: {response.text}"
+@@ -355,8 +362,12 @@
+             return False"""
+ 
+     def update_client_version(self):
++        # LOCAL FIX: this used to download the whole twitch.tv page before every single request
++        if time.time() < self.client_version_until:
++            return self.client_version
++        self.client_version_until = time.time() + 300
+         try:
+-            response = requests.get(URL)
++            response = requests.get(URL, timeout=20)
+             if response.status_code != 200:
+                 logger.debug(
+                     f"Error with update_client_version: {response.status_code}"
+@@ -367,6 +378,7 @@
+                 logger.debug("Error with update_client_version: no match")
+                 return self.client_version
+             self.client_version = matcher.group(1)
++            self.client_version_until = time.time() + 3600
+             logger.debug(f"Client version: {self.client_version}")
+             return self.client_version
+         except requests.exceptions.RequestException as e:
+@@ -408,7 +420,10 @@
+ 
+                     if prior == Priority.ORDER:
+                         # Get the first 2 items, they are already in order
+-                        streamers_watching.update(streamers_index[:remaining_watch_amount()])
++                        # Skip the ones already selected, otherwise the second slot stays empty
++                        streamers_watching.update(
++                            [i for i in streamers_index if i not in streamers_watching][:remaining_watch_amount()]
++                        )
+ 
+                     elif prior in [Priority.POINTS_ASCENDING, Priority.POINTS_DESCENDING]:
+                         items = [
+@@ -425,7 +440,9 @@
+                                 True if prior == Priority.POINTS_DESCENDING else False
+                             ),
+                         )
+-                        streamers_watching.update([item["index"] for item in items][:remaining_watch_amount()])
++                        streamers_watching.update(
++                            [item["index"] for item in items if item["index"] not in streamers_watching][:remaining_watch_amount()]
++                        )
+ 
+                     elif prior == Priority.STREAK:
+                         """
+@@ -473,7 +490,9 @@
+                             ),
+                             reverse=True,
+                         )
+-                        streamers_watching.update(streamers_with_multiplier[:remaining_watch_amount()])
++                        streamers_watching.update(
++                            [i for i in streamers_with_multiplier if i not in streamers_watching][:remaining_watch_amount()]
++                        )
+ 
+                 streamers_watching = list(streamers_watching)[:max_watch_amount]
+ 
+@@ -482,104 +501,10 @@
+                     next_iteration = time.time() + 20 / len(streamers_watching)
+ 
+                     try:
+-                        ####################################
+-                        # Start of fix for 2024/5 API Change
+-                        # Create the JSON data for the GraphQL request
+-                        json_data = copy.deepcopy(
+-                            GQLOperations.PlaybackAccessToken)
+-                        json_data["variables"] = {
+-                            "login": streamers[index].username,
+-                            "isLive": True,
+-                            "isVod": False,
+-                            "vodID": "",
+-                            "playerType": "site",
+-                            # "playerType": "picture-by-picture",
+-                            "platform": "web"
+-                        }
+-
+-                        # Get signature and value using the post_gql_request method
+-                        try:
+-                            responsePlaybackAccessToken = self.post_gql_request(
+-                                json_data)
+-                            logger.debug(
+-                                f"Sent PlaybackAccessToken request for {streamers[index]}")
+-
+-                            if 'data' not in responsePlaybackAccessToken:
+-                                logger.error(
+-                                    f"Invalid response from Twitch: {responsePlaybackAccessToken}")
+-                                continue
+-
+-                            streamPlaybackAccessToken = responsePlaybackAccessToken["data"].get(
+-                                'streamPlaybackAccessToken', {})
+-                            signature = streamPlaybackAccessToken.get(
+-                                "signature")
+-                            value = streamPlaybackAccessToken.get("value")
+-
+-                            if not signature or not value:
+-                                logger.error(
+-                                    f"Missing signature or value in Twitch response: {responsePlaybackAccessToken}")
+-                                continue
+-
+-                        except Exception as e:
+-                            logger.error(
+-                                f"Error fetching PlaybackAccessToken for {streamers[index]}: {str(e)}")
+-                            continue
+-
+-                        # encoded_value = quote(json.dumps(value))
+-
+-                        # Construct the URL for the broadcast qualities
+-                        RequestBroadcastQualitiesURL = f"https://usher.ttvnw.net/api/channel/hls/{streamers[index].username}.m3u8?sig={signature}&token={value}"
+-
+-                        # Get list of video qualities
+-                        responseBroadcastQualities = requests.get(
+-                            RequestBroadcastQualitiesURL,
+-                            headers={"User-Agent": self.user_agent},
+-                            timeout=20,
+-                        )  # timeout=60
+-                        logger.debug(
+-                            f"Send RequestBroadcastQualitiesURL request for {streamers[index]} - Status code: {responseBroadcastQualities.status_code}"
+-                        )
+-                        if responseBroadcastQualities.status_code != 200:
+-                            continue
+-                        BroadcastQualities = responseBroadcastQualities.text
+-
+-                        # Just takes the last line, which should be the URL for the lowest quality
+-                        BroadcastLowestQualityURL = BroadcastQualities.split(
+-                            "\n")[-1]
+-                        if not validators.url(BroadcastLowestQualityURL):
++                        # LOCAL FIX: Twitch only counts drop progress while every video segment is
++                        # requested like a real player does (upstream issue #846), see hls_playback.py
++                        if not self.hls.watch(streamers[index]):
+                             continue
+-
+-                        # Get list of video URLs
+-                        responseStreamURLList = requests.get(
+-                            BroadcastLowestQualityURL,
+-                            headers={"User-Agent": self.user_agent},
+-                            timeout=20,
+-                        )  # timeout=60
+-                        logger.debug(
+-                            f"Send BroadcastLowestQualityURL request for {streamers[index]} - Status code: {responseStreamURLList.status_code}"
+-                        )
+-                        if responseStreamURLList.status_code != 200:
+-                            continue
+-                        StreamURLList = responseStreamURLList.text
+-
+-                        # Just takes the last line, which should be the URL for the lowest quality
+-                        StreamLowestQualityURL = StreamURLList.split("\n")[-2]
+-                        if not validators.url(StreamLowestQualityURL):
+-                            continue
+-
+-                        # Perform a HEAD request to simulate watching the stream
+-                        responseStreamLowestQualityURL = requests.head(
+-                            StreamLowestQualityURL,
+-                            headers={"User-Agent": self.user_agent},
+-                            timeout=20,
+-                        )  # timeout=60
+-                        logger.debug(
+-                            f"Send StreamLowestQualityURL request for {streamers[index]} - Status code: {responseStreamLowestQualityURL.status_code}"
+-                        )
+-                        if responseStreamLowestQualityURL.status_code != 200:
+-                            continue
+-                        # End of fix for 2024/5 API Change
+-                        ##################################
+                         response = requests.post(
+                             streamers[index].stream.spade_url,
+                             data=streamers[index].stream.encode_payload(),
+@@ -655,9 +580,10 @@
+                         logger.error(
+                             f"Error while trying to send minute watched: {e}")
+ 
+-                    self.__chuncked_sleep(
+-                        next_iteration - time.time(), chunk_size=chunk_size
+-                    )
++                    finally:  # LOCAL FIX: every "continue" above used to skip this pause
++                        self.__chuncked_sleep(
++                            next_iteration - time.time(), chunk_size=chunk_size
++                        )
+ 
+                 if streamers_watching == []:
+                     # self.__chuncked_sleep(60, chunk_size=chunk_size)
+@@ -678,6 +604,9 @@
+                 logger.warning(f"Invalid response from load_channel_points_context for {streamer.username}: {response}")
+                 return
+             if response["data"]["community"] is None:
++                if streamer.is_online:  # LOCAL FIX: the main loop does not catch this
++                    logger.warning(f"{streamer.username} is not available anymore")
++                    return
+                 raise StreamerDoesNotExistException
+             channel = response["data"]["community"]["channel"]
+             community_points = channel["self"]["communityPoints"]
+@@ -995,8 +924,8 @@
+                             )
+                         )
+ 
+-            except (ValueError, KeyError, requests.exceptions.ConnectionError) as e:
+-                logger.error(f"Error while syncing inventory: {e}")
++            except Exception as e:  # LOCAL FIX: anything else used to end this thread silently
++                logger.error(f"Error while syncing inventory: {e!r}")
+                 campaigns = []
+                 self.__check_connection_handler(chunk_size)
+ 
