@@ -22,7 +22,7 @@ export default {
     title: 'Color style', expressive: { name: 'Expressive', hint: 'The secondary and tertiary colors differ clearly from the primary one.' }, vibrant: { name: 'Vibrant', hint: 'Everything stays strong and close to your color.' }, tonal: { name: 'Calm', hint: 'Muted tones, as you know them from Android.' },
   },
   theme: { title: 'Light and dark', name: 'View', hint: 'Only for this device, no need to save.', auto: 'Same as device', light: 'Light', dark: 'Dark' },
-  name: { title: 'Name and logo', label: 'Name', hint: 'Shown in the navigation, on the sign-in page and in the browser tab.' },
+  name: { title: 'Name and logo', label: 'Name', hint: 'Shown in the navigation, on the sign-in page, in the browser tab and as the sender of alerts in Discord, Pushover and Gotify.' },
   logo: {
     label: 'Logo', hint: 'PNG, JPG, WebP or SVG. It is made smaller automatically.', pick: 'Choose image', failed: 'This image cannot be read. PNG and JPG work best.',
     colors: 'Colors from the logo', fromLogo: 'From your logo', color: 'Color {number} from the logo', offer: 'Should the panel take on the color of the logo?', accept: 'Apply',
