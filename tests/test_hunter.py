@@ -350,6 +350,10 @@ row, = data["available"]
 assert row == {**row, "id": "g1", "kind": "campaign", "campaign": "Campaign g1", "reward": "Drop g1 30", "required": 30, "categories": ["sims"], "channels": []}, row
 assert row["hunt"]["state"] == "watching" and row["ends_at"] == 4070908800
 assert data["games"] == [{"name": "sims", "state": "open"}, {"name": "Atlantis", "state": "not_found"}, {"name": "Dr. Mario", "state": "nothing"}], data["games"]
+hunted = lambda: next(x["drop"]["minutes"] for x in slots.slots() if x["name"] == "sim1")
+assert hunted() == int(hunter.hunt("g1")["minutes"]) != 1
+df.set_session("d-g1-30", 1)
+assert hunted() == 1, "what Twitch counts goes before the hunter's own count"
 play(60)
 world.live["sim1"]["campaigns"] = world.live["sim2"]["campaigns"] = ["paid"]  # complete: Twitch no longer lists it
 play(6)

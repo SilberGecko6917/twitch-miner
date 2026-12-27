@@ -12,7 +12,7 @@ export default {
   now: {
     title: 'Watching right now', text: 'Drops take one slot at most, the other one stays free for points.',
     campaign: 'Campaign “{campaign}”', campaignIn: 'Campaign “{campaign}” in {game}', next: 'Next in this campaign',
-    hidden: 'Twitch does not tell the miner how far this drop is.', hiddenSince: 'Twitch does not tell the miner how far this drop is. It has been watching this stream for {time}.', estimated: 'Estimated from the time in this stream.',
+    hidden: 'Twitch gives no progress for this drop right now.', hiddenSince: 'Twitch gives no progress for this drop right now. The miner has been watching this stream for {time}, Twitch may count only part of it.', estimated: 'Rough guess from the time in this stream. Twitch gives no progress right now.',
     notRunning: 'The miner is not running.', notRunningBefore: 'The miner is not running. These are the latest campaigns it knows.',
     noSlot: 'No campaign has a slot right now. Usually rules higher up in the priority come first.', toPriority: 'Go to priority', noneLive: 'None of your channels has a campaign right now.',
   },

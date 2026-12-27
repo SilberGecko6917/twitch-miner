@@ -146,8 +146,11 @@ class DropHunter:
         target = self.target
         if target is None or streamer is not self.streamer:
             return None
+        # Twitch only names the progress of drops, not of rewards. Otherwise the hunter's own count has to do
+        told = next((drops_filter.progress(d) for c, drops in drops_filter.running(streamer) if c["id"] == target["id"]
+                     for d in drops if d["name"] == target["reward"]), None)
         return {"campaign": target["campaign"], "name": target["reward"], "required": target["required"],
-                "minutes": int(self.hunt(target["id"])["minutes"])}
+                "minutes": int(self.hunt(target["id"])["minutes"]) if told is None else told}
 
     def status(self, campaign):
         """What the hunter does about a campaign, see "hunt" in /api/drops."""

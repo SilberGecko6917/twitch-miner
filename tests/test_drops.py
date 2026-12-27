@@ -60,7 +60,7 @@ answers, questions = {}, []
 
 class Net:
     """Answers the requests of the filter and the inventory."""
-    refuse, down, inventory, offers = 0, False, None, None
+    refuse, down, inventory, offers, session = 0, False, None, None, None
 
     def post_gql_request(self, data):
         questions.append(data)
@@ -68,6 +68,8 @@ class Net:
             return {}
         if data["operationName"] == "Inventory":
             return {"data": {"currentUser": {"inventory": self.inventory}}}
+        if data["operationName"] == "DropCurrentSessionContext":
+            return self.session
         if data["operationName"] == "ViewerDropsDashboard":
             return {"data": {"currentUser": {"dropCampaigns": None}, "rewardCampaignsAvailableToUser": self.offers}}
         if len([f for f in questions if f["operationName"] == "DropsFilter"]) <= self.refuse:
@@ -256,6 +258,39 @@ assert len(d["earned"]) == 60 and len(d["stock"]) == 100
 assert d["active"][0]["minutes"] == 41
 ok("60 entries at most, progress from the inventory is taken over")
 
+# --- What Twitch counts while watching ------------------------------------
+net.inventory = {"gameEventDrops": None, "completedRewardCampaigns": None, "dropCampaignsInProgress": None}
+status.load_inventory(net)
+y.channel_id = "4711"
+
+
+def told(drop, minutes):
+    return {"data": {"currentUser": {"dropCurrentSession": {"dropID": drop, "currentMinutesWatched": minutes, "requiredMinutesWatched": 30}}}}
+
+
+def shown():
+    status.load_sessions(miner)
+    return {(r["campaign"], r["name"]): r["minutes"] for r in status.active(miner)}[("only-y", "Drop 30")]
+
+
+assert shown() is None
+questions.clear()
+net.session = told("d30", 0)
+assert shown() == 0
+assert [(q["operationName"], q["variables"]) for q in questions] == [("DropCurrentSessionContext", {"channelID": "4711", "channelLogin": ""})]
+net.session = told("d30", 7)
+assert shown() == 7
+for nothing in ({}, {"data": {"currentUser": None}}, {"data": {"currentUser": {"dropCurrentSession": None}}}, told("", 0)):
+    net.session = nothing
+    assert shown() == 7, nothing
+ok("the running session names the real progress, also 0. Only watched channels are asked, without an answer it stays")
+net.session = told("d30", 30)
+assert shown() == 30 and "only-y" in check(y)
+ok("a full drop keeps its slot until it is claimed")
+messages.clear()
+net.session = {"errors": [{"message": "PersistedQueryNotFound"}]}
+assert shown() == 30 and shown() == 30 and [m[0] for m in messages] == ["WARNING"], messages
+ok("if Twitch refuses the request, one warning is enough")
 # --- Rewards still to be earned -------------------------------------------
 for text, expected in {
         "While supplies last! Watch 15 minutes of /moon_pickle streaming Chain Reactor to earn the Frost Pretzel reward!": ["moon_pickle"],

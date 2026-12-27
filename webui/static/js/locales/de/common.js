@@ -73,7 +73,7 @@ export default {
     other: { name: 'Andere', hint: 'Offene Einsätze, eingelöste Belohnungen und Punkte, die du selbst verdient hast' },
   },
   reason: { spent: 'Ausgegeben', bet: 'Wette' },
-  drop: { progress: '{minutes} von {required} Min', atLeast: 'mind. {minutes} von {required} Min' },
+  drop: { progress: '{minutes} von {required} Min', about: 'ca. {minutes} von {required} Min' },
   streak: {
     label: { one: 'Watch-Streak: {count} Stream', other: 'Watch-Streak: {count} Streams' },
     danger: '{streak}, in Gefahr', until: '{streak}, in Gefahr: nur noch bis {until}',

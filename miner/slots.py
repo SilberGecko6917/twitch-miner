@@ -173,7 +173,7 @@ def _drop(streamer):
         return None
     campaign, drops = running[0]
     return {"campaign": campaign["name"], "name": drops[0]["name"], "required": drops[0]["requiredMinutesWatched"],
-            "minutes": drops_filter.minutes(drops[0]) or None}
+            "minutes": drops_filter.progress(drops[0])}
 
 
 def save(now=False):
