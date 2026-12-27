@@ -16,10 +16,23 @@ export default {
     webhook: { name: 'Own webhook', endpoint: { label: 'Address', hint: 'Without parameters of its own; event and text are appended.' }, method: { label: 'Method' } },
   },
   // The page
-  about: { telegram: 'Message from your own bot', discord: 'To a channel on your server', pushover: 'Push to your phone with the Pushover app', gotify: 'Push through your own Gotify server', matrix: 'To a Matrix room', webhook: 'For your own scripts and automations' },
+  about: { telegram: 'Message from your own bot', discord: 'To a channel on your server', pushover: 'Push to your phone with the Pushover app', gotify: 'Push through your own Gotify server', matrix: 'To a Matrix room', webhook: 'For your own scripts and automations', browser: 'Notification on this device while the panel is open' },
   status: { on: 'On', events: { zero: 'Reports no events', one: 'Reports {count} event', other: 'Reports {count} events' } },
   switch: 'Send alerts through {service}',
   switchOnFirst: 'Switch the service on, then you can enter and test the credentials.',
+  // Notifications of the browser itself
+  browser: {
+    name: 'This browser', switch: 'Show notifications in this browser',
+    hint: 'The panel has to stay open in a tab, it may be in the background. New events then arrive within about a minute. The choice applies to this browser only and is saved right away.',
+    check: 'Check the notifications', checkHint: 'If nothing appears, look at the notification settings of your system, for example “Do not disturb”.', show: 'Show a test',
+    test: 'Notifications work in this browser.', many: { one: '{count} new event. Click to open the log.', other: '{count} new events. Click to open the log.' },
+    problem: {
+      insecure: 'Browsers only allow notifications on a secure page. Open the panel with https://.',
+      unsupported: 'This browser cannot show notifications from an open page. That is the case on most phones. Use Telegram, Discord or Pushover there.',
+      blocked: 'Notifications are blocked for this page. Allow them in the site settings of your browser and reload the panel. If the browser does not offer that, the reason may be a private window or the certificate warning.',
+      dismissed: 'The browser did not get an answer. Switch it on again and choose “Allow”.',
+    },
+  },
   guide: {
     title: 'How to set up {service}',
     telegram: [
