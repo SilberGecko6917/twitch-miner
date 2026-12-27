@@ -43,7 +43,7 @@ export const filterFields = () => [
 /** [key, name, fields] of every service that can carry alerts */
 export const services = () => Object.entries({
   telegram: [{ key: 'token', secret: true, hint: true }, { key: 'chat_id', hint: true }, { key: 'disable_notification', type: 'bool' }],
-  discord: [{ key: 'webhook_api', secret: true, hint: true }],
+  discord: [{ key: 'webhook_api', secret: true, hint: true }, { key: 'weekly', hint: true, type: 'bool' }],
   pushover: [{ key: 'userkey', secret: true }, { key: 'token', secret: true }, { key: 'priority', hint: true, type: 'number', min: -2, max: 1 }, { key: 'sound' }],
   gotify: [{ key: 'endpoint', secret: true, hint: true }, { key: 'priority', hint: true, type: 'number', min: 0, max: 10 }],
   matrix: [{ key: 'homeserver' }, { key: 'username' }, { key: 'password', secret: true }, { key: 'room_id' }],

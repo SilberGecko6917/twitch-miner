@@ -160,6 +160,16 @@ class Ledger:
                     add(result, name, values)
             return result, min(found, default=None)
 
+    def between(self, first, last):
+        """Sums per channel from one day to another, both included, and the first day the ledger knows at all."""
+        with self.lock:
+            result, found = {}, self._days(None)
+            for day, data in found.items():
+                if first.isoformat() <= day <= last.isoformat():
+                    for name, values in data.items():
+                        add(result, name, values)
+            return result, min(found, default=None)
+
     def daily(self, days):
         """Sums per day over all channels."""
         with self.lock:

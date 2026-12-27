@@ -26,6 +26,7 @@ from eventlog import EventLog
 from ledger import Ledger, totals
 from messages import LANGUAGES, Message, Problem, say, unpack
 from watchdog import Watchdog
+from weekly import WeeklyReport
 
 APP = Path(__file__).resolve().parent.parent  # /app in the image, the miner is there too
 
@@ -541,13 +542,17 @@ def book_points():
 
 def keep_books():
     """Keeps the points ledger and the bet book and looks after the miner. If one gets stuck, the others go on."""
-    problems, watchdog = {}, Watchdog(time.time())
+    problems, watchdog, weekly = {}, Watchdog(time.time()), WeeklyReport(CONFIG / "points" / "weekly.json")
 
     def look_after():
         watchdog.check(mc.read_json(STATE, {}) or {}, current_settings(), time.time())
 
+    def report():
+        weekly.check(ledger, lambda: (mc.read_json(DROPS, {}) or {}).get("earned", []), current_settings(), time.time())
+
     while True:
-        for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log)), ("Watchdog", look_after)):
+        for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log)),
+                           ("Watchdog", look_after), ("Weekly report", report)):
             try:
                 task()
                 problem = None

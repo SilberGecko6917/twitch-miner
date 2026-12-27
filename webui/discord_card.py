@@ -14,9 +14,10 @@ NAME = "Twitch Miner"
 # The logo as in webui/static/icon.svg. Discord loads it from the public repository
 PICTURE = "https://raw.githubusercontent.com/SilberGecko6917/twitch-miner/main/docs/images/logo.png"
 COMPONENTS_V2 = 1 << 15
-CONTAINER, SECTION, TEXT, THUMBNAIL, ROW, BUTTON, LINK = 17, 9, 10, 11, 1, 2, 5
+CONTAINER, SECTION, TEXT, THUMBNAIL, SEPARATOR, ROW, BUTTON, LINK = 17, 9, 10, 11, 14, 1, 2, 5
 TWITCH, GREEN, RED, ORANGE, BLUE, GRAY = 0x9146FF, 0x3BA55D, 0xED4245, 0xF5A623, 0x45C1FF, 0x80848E
 BAR = 12  # segments of the progress bar
+WEEKLY_DROPS = 8  # how many the weekly report names
 
 TEXTS = {
     "online": ("🔴 {channel} ist live", "🔴 {channel} is live"),
@@ -64,6 +65,20 @@ TEXTS = {
     "health_problem": ("🩺 Problem: {check}", "🩺 Problem: {check}"),
     "health_over": ("✅ Wieder in Ordnung: {check}", "✅ Working again: {check}"),
     "health_lasted": ("Das Problem hat {minutes} min gedauert.", "The problem lasted {minutes} min."),
+    "week": ("📊 Deine Woche vom {first} bis {last}", "📊 Your week from {first} to {last}"),
+    "week_total": ("**{amount} Punkte** gesammelt", "**{amount} points** collected"),
+    "week_more": ("{percent} % mehr als in der Woche davor", "{percent}% more than the week before"),
+    "week_less": ("{percent} % weniger als in der Woche davor", "{percent}% less than the week before"),
+    "week_same": ("Etwa so viel wie in der Woche davor", "About as much as the week before"),
+    "week_watch": ("👀 Zuschauen: {amount}", "👀 Watching: {amount}"),
+    "week_claim": ("🎁 Bonus: {amount}", "🎁 Bonus: {amount}"),
+    "week_streak": ("🔥 Streaks: {amount} ({count}×)", "🔥 Streaks: {amount} ({count}×)"),
+    "week_raid": ("🎭 Raids: {amount} ({count}×)", "🎭 Raids: {amount} ({count}×)"),
+    "week_bets": ("🍀 Wetten: {amount}", "🍀 Bets: {amount}"),
+    "week_top": ("**Die meisten Punkte kamen von**", "**Most points came from**"),
+    "week_drops": ("**📦 Drops und Belohnungen: {count}**", "**📦 Drops and rewards: {count}**"),
+    "week_rest": ("und {count} weitere", "and {count} more"),
+    "week_since": ("Gezählt wird erst seit dem {day}", "Counting only started on {day}"),
     # The checks, named in the log as in health.NAMES and here as in the panel
     "check_Miner": ("Miner", "Miner"),
     "check_Login": ("Twitch-Anmeldung", "Twitch sign-in"),
@@ -139,6 +154,43 @@ def simple(message, event=None):
         if not rest:  # "Health check: Watching has a problem. The reason."
             title, _, rest = title.partition(". ")
     return build(plain(title), [plain(line) for line in rest.splitlines()[:5] if line.strip()], color=color)
+
+
+def words(card):
+    """The texts of a card, for the case that Discord does not accept it."""
+    return "\n".join(part["content"] for part in card["components"][0]["components"] if part["type"] == TEXT)
+
+
+def weekly(report, lang="en"):
+    """The weekly report, see weekly.collect for what is in it."""
+    def say(key, **values):
+        return TEXTS[key][lang != "de"].format(**values)
+
+    def day(date):
+        return f"{date.day}.{date.month}." if lang == "de" else f"{date:%b} {date.day}"
+
+    total, before, sums = report["total"], report["before"], report["sums"]
+    compared = None
+    if before:
+        percent = round((total - before) / before * 100)
+        compared = say("week_more" if percent > 0 else "week_less" if percent < 0 else "week_same", percent=number(abs(percent), lang))
+    card = build(say("week", first=day(report["from"]), last=day(report["to"])),
+                 [say("week_total", amount=number(total, lang)), compared])
+    parts = [[say(f"week_{kind}", amount=number(sums[kind][0], lang), count=number(sums[kind][1], lang))
+              for kind in ("watch", "claim", "streak", "raid", "bets") if sums.get(kind, (0, 0))[0]]]
+    if report["top"]:
+        parts.append([say("week_top"), *(f"{i}. {plain(name)}: {number(amount, lang)}" for i, (name, amount) in enumerate(report["top"], 1))])
+    drops = report["drops"]
+    if drops:
+        parts.append([say("week_drops", count=len(drops)),
+                      *(f"- {plain(name, 100)}" + (f" ({plain(origin, 100)})" if origin else "") for name, origin in drops[:WEEKLY_DROPS]),
+                      say("week_rest", count=len(drops) - WEEKLY_DROPS) if len(drops) > WEEKLY_DROPS else None])
+    if report["since"]:
+        parts.append(["-# " + say("week_since", day=day(report["since"]))])
+    for lines in parts:
+        if lines:
+            card["components"][0]["components"] += [{"type": SEPARATOR}, text("\n".join(line for line in lines if line))]
+    return card
 
 
 class Cards:

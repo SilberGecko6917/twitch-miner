@@ -86,7 +86,7 @@ DEFAULTS = {
     "notifications": {
         "telegram": {"enabled": False, "chat_id": "", "token": "",
                      "disable_notification": True, "events": _EV},
-        "discord": {"enabled": False, "webhook_api": "", "events": _EV},
+        "discord": {"enabled": False, "webhook_api": "", "weekly": True, "events": _EV},
         "webhook": {"enabled": False, "endpoint": "", "method": "GET", "events": _EV},
         "matrix": {"enabled": False, "username": "", "password": "",
                    "homeserver": "matrix.org", "room_id": "", "events": _EV},
@@ -345,6 +345,7 @@ def validate(raw):
     if t["chat_id"] and not re.fullmatch(r"-?\d+|@\w+", t["chat_id"]):
         c.fail("notifications.telegram.chat_id", "chat_id")
     c.boolean("notifications.telegram.disable_notification", t["disable_notification"])
+    c.boolean("notifications.discord.weekly", n["discord"]["weekly"])
     c.choice("notifications.webhook.method", n["webhook"]["method"], ["GET", "POST"])
     m = n["matrix"]
     m["homeserver"] = c.text("notifications.matrix.homeserver", m["homeserver"], m["enabled"] is True)

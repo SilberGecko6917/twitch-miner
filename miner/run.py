@@ -375,6 +375,7 @@ def notifier(name, values):
     values = dict(values)
     if not values.pop("enabled"):
         return None
+    values.pop("weekly", None)  # the weekly report is sent by the panel (webui/weekly.py)
     values["events"] = [Events[e] for e in values["events"]]
     if name == "telegram" and not values["chat_id"].startswith("@"):
         values["chat_id"] = int(values["chat_id"])

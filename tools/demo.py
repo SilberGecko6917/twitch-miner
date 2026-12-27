@@ -703,6 +703,7 @@ def main():
     import notify
     notify.send_test = lambda *_: None  # the demo sends nothing
     notify.send_alert = lambda text, event, settings: []
+    panel.WeeklyReport.send = staticmethod(lambda *_: True)
     if args.light:
         prefer_light(panel)
     logging.getLogger("werkzeug").setLevel(logging.ERROR)  # do not report every request
