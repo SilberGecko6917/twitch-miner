@@ -75,6 +75,8 @@ def _group(campaign, group, now):
         is_open, minutes = False, required
     elif again and again > now:
         is_open = False
+    elif required and minutes >= required and again:
+        minutes = 0  # these minutes are from the day before, the next one is open
     elif required and minutes >= required:
         # Full, but Twitch has not booked it yet, or the next repeat has to wait for the end of the window
         is_open, again = whole and not ends, ends
