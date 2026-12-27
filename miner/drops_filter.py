@@ -26,6 +26,7 @@ from pathlib import Path
 
 import hls_playback
 import miner_config as mc
+import quests
 from TwitchChannelPointsMiner.classes.entities.Stream import Stream
 from TwitchChannelPointsMiner.classes.entities.Streamer import Streamer
 from TwitchChannelPointsMiner.classes.Twitch import Twitch
@@ -111,6 +112,9 @@ def minutes(drop):
 def progress(drop):
     """Progress for the panel and for "does it move at all?". None if Twitch names none, 0 is a real 0.
     Whether a drop is still open does not depend on the session: a full drop keeps its slot until it is claimed."""
+    quest = quests.group(drop.get("id"))
+    if quest and quest["minutes"] is not None:
+        return quest["minutes"]
     goal, known = drop["requiredMinutesWatched"], [m for m in [minutes(drop)] if m]
     if drop.get("id") in _session:
         watched, target = _session[drop["id"]]
@@ -122,8 +126,10 @@ def progress(drop):
 
 def _obtainable(drop):
     """Is this drop given for watching right now, and not claimed yet?"""
+    quest = quests.group(drop.get("id"))
     return (
-        (drop.get("requiredMinutesWatched") or 0) > 0
+        (quest is None or quest["open"])
+        and (drop.get("requiredMinutesWatched") or 0) > 0
         and not drop.get("requiredSubs")
         and not (drop.get("self") or {}).get("isClaimed")
         and parse_time(drop["startAt"]) <= datetime.now(timezone.utc) < parse_time(drop["endAt"])
@@ -139,6 +145,10 @@ def _open(drop):
     )
 
 
+def game_names(game):
+    return {(((game or {}).get(k)) or "").strip().casefold() for k in ("displayName", "name")} - {""}
+
+
 def matches(campaign, game):
     """Is the campaign valid for the game that is being streamed?"""
     wanted = campaign.get("game") or {}
@@ -148,7 +158,7 @@ def matches(campaign, game):
     game = game or {}
     if wanted.get("id") and game.get("id"):
         return str(wanted["id"]) == str(game["id"])
-    return name in {(game.get(k) or "").strip().casefold() for k in ("displayName", "name")} - {""}
+    return name in game_names(game)
 
 
 def _report(campaign, state, text):

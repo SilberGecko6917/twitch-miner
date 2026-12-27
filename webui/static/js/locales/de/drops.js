@@ -42,7 +42,7 @@ export default {
     enabled: { label: 'Drops jagen', hint: 'Springt ein, wenn keiner deiner Kanäle den Drop bietet.' },
     state: {
       watching: 'Läuft auf {channel}', waiting: 'Kommt dran, sobald ein Platz dafür frei ist', waitingFor: 'Kommt dran, sobald {channel} live und ein Platz frei ist', waitingAny: 'Kommt dran, sobald einer der Kanäle live und ein Platz frei ist',
-      searching: 'Sucht einen passenden Live-Kanal', paused: 'Hat nicht geklappt, nächster Versuch: {when}', pausedOnly: 'Hat nicht geklappt, macht später weiter', skipped: 'Wird übersprungen',
+      searching: 'Sucht einen passenden Live-Kanal', paused: 'Hat nicht geklappt, nächster Versuch: {when}', pausedOnly: 'Hat nicht geklappt, macht später weiter', resting: 'Gerade ist alles geschaut, weiter geht es: {when}', skipped: 'Wird übersprungen',
       off: 'Der Drop-Jäger ist aus', blocked: 'Geht erst mit „Drops sammeln“ und der Regel „Drops“', impossible: 'Twitch sagt nicht, wo es das gibt', pending: 'Geht nach dem Speichern los',
     },
     games: {

@@ -8,7 +8,8 @@ Drops status: writes config/runtime/drops.json for the page "Drops" in the panel
 - earned: received drops and completed rewards from the inventory. Completed only means that you watched long
   enough. You pick up the code on Twitch yourself, and Twitch does not tell whether you already did.
 Rewards and inventory are loaded every REFRESH seconds at most. How far a drop is that is being watched comes
-from its running session, the same number the page on Twitch shows. It is asked for before every write.
+from its running session, for rewards from quests.py: the same numbers the pages on Twitch show. They are asked
+for before every write.
 New finds are reported once. If Twitch is down, the last status stays.
 
 Started in run.py.
@@ -24,6 +25,7 @@ import time
 import drops_filter
 import images
 import miner_config as mc
+import quests
 from TwitchChannelPointsMiner.classes.Settings import Events
 from TwitchChannelPointsMiner.classes.Twitch import Twitch
 from TwitchChannelPointsMiner.constants import GQLOperations
@@ -200,10 +202,14 @@ class DropsStatus:
 
     def load_sessions(self, miner):
         """Asks how far the drops are that are being watched right now. Without an answer the last number stays."""
-        watched = {s["name"] for s in self.run.state.data.get("slots", [])}
-        for s in list(miner.streamers):
-            if s.username not in watched or not (drops_filter.running(s) or s.guest):
-                continue
+        names = {s["name"] for s in self.run.state.data.get("slots", [])}
+        hunted, target = (self.hunter.streamer, self.hunter.target) if self.hunter else (None, None)
+        watched = [s for s in list(miner.streamers) if s.username in names and (drops_filter.running(s) or s.guest or s is hunted)]
+        if watched:
+            quests.load_account(miner.twitch)
+        for s in watched:
+            if s is hunted and target and not quests.current(target["id"], target["campaign"], target["reward"], drops_filter.game_names(s.stream.game)):
+                quests.load_channel(miner.twitch, s.channel_id)
             response = miner.twitch.post_gql_request(
                 {**copy.deepcopy(SESSION), "variables": {"channelID": str(s.channel_id), "channelLogin": ""}}) or {}
             session = ((response.get("data") or {}).get("currentUser") or {}).get("dropCurrentSession") or {}
@@ -222,6 +228,7 @@ class DropsStatus:
                "goal": session.get("requiredMinutesWatched"), "refused": refused,
                "open": [[d["id"], d["name"], drops_filter.minutes(d), d["requiredMinutesWatched"]]
                         for _, drops in drops_filter.running(streamer) for d in drops],
+               "quests": [[g["title"], g["names"][0], g["minutes"], g["required"], g["status"], g["grants"], g["open"]] for g in quests.rows()],
                "segments": {n: [p.segments_requested, "light" if p.light else "full", p.failures] for n, p in list(states.items())}}
         file = self.run.RUNTIME / "drop_trace.jsonl"
         if file.exists() and file.stat().st_size > TRACE:

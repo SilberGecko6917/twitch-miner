@@ -151,13 +151,13 @@ function where(a) {
   const games = (a.categories ?? []).filter((g) => g !== a.game);
   return games.length ? h('span', {}, t('drops.open.categories', { games: listOf(games) })) : a.text && !a.categories?.length && h('span', { class: 'drop-text' }, a.text);
 }
-const HUNT_ICONS = { watching: 'visibility', waiting: 'schedule', searching: 'search', paused: 'pause', skipped: 'block', off: 'visibility_off', blocked: 'warning', impossible: 'help', pending: 'save' };
+const HUNT_ICONS = { watching: 'visibility', waiting: 'schedule', searching: 'search', paused: 'pause', resting: 'check', skipped: 'block', off: 'visibility_off', blocked: 'warning', impossible: 'help', pending: 'save' };
 function huntLine(a, state) {
   const { channel, until } = a.hunt, many = a.channels?.length > 1;
   const text = {
     watching: () => rich('drops.hunt.state.watching', { channel: channelLink(channel) }),
     waiting: () => (many ? t('drops.hunt.state.waitingAny') : a.channels?.length ? t('drops.hunt.state.waitingFor', { channel: a.channels[0] }) : t('drops.hunt.state.waiting')),
-    searching: () => t('drops.hunt.state.searching'), paused: () => (until ? t('drops.hunt.state.paused', { when: dateTime(until * 1000) }) : t('drops.hunt.state.pausedOnly')), skipped: () => t('drops.hunt.state.skipped'),
+    searching: () => t('drops.hunt.state.searching'), paused: () => (until ? t('drops.hunt.state.paused', { when: dateTime(until * 1000) }) : t('drops.hunt.state.pausedOnly')), resting: () => t('drops.hunt.state.resting', { when: dateTime(until * 1000) }), skipped: () => t('drops.hunt.state.skipped'),
     off: () => t('drops.hunt.state.off'), blocked: () => t('drops.hunt.state.blocked'), impossible: () => t('drops.hunt.state.impossible'), pending: () => t('drops.hunt.state.pending'),
   }[state];
   if (!text) return null;
