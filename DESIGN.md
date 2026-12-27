@@ -1,122 +1,128 @@
 ---
 name: Twitch Miner Panel
-description: Zeigt, welche zwei Kanäle der Miner gerade schaut und warum, in Material 3 Expressive mit berechneten Farben.
-# Farben: berechnetes Standardschema (#9146ff, expressive). Ohne Zusatz hell, mit -dunkel dunkel.
+description: Shows which two channels the miner is watching right now and why, in Material 3 Expressive with computed colors.
+# Colors: computed default scheme (#9146ff, expressive). No suffix is light, -dark is dark; logo-* is the same in both.
 colors:
   md-surface: "#fef7ff"
-  md-surface-dunkel: "#110b1a"
+  md-surface-dark: "#110b1a"
   md-surface-container-lowest: "#ffffff"
-  md-surface-container-lowest-dunkel: "#000000"
+  md-surface-container-lowest-dark: "#000000"
   md-surface-container-low: "#faf0ff"
-  md-surface-container-low-dunkel: "#171022"
+  md-surface-container-low-dark: "#171022"
   md-surface-container: "#f5eaff"
-  md-surface-container-dunkel: "#1e162b"
+  md-surface-container-dark: "#1e162b"
   md-surface-container-high: "#f0e3ff"
-  md-surface-container-high-dunkel: "#241b34"
+  md-surface-container-high-dark: "#241b34"
   md-surface-container-highest: "#ecdcff"
-  md-surface-container-highest-dunkel: "#2b203d"
+  md-surface-container-highest-dark: "#2b203d"
   md-on-surface: "#3a2b53"
-  md-on-surface-dunkel: "#eee0ff"
+  md-on-surface-dark: "#eee0ff"
   md-on-surface-variant: "#685782"
-  md-on-surface-variant-dunkel: "#b4a5c8"
+  md-on-surface-variant-dark: "#b4a5c8"
   md-outline: "#8473a0"
-  md-outline-dunkel: "#7d7091"
+  md-outline-dark: "#7d7091"
   md-outline-variant: "#bda9da"
-  md-outline-variant-dunkel: "#4e4261"
+  md-outline-variant-dark: "#4e4261"
   md-inverse-surface: "#120a1e"
-  md-inverse-surface-dunkel: "#fef7ff"
+  md-inverse-surface-dark: "#fef7ff"
   md-inverse-on-surface: "#a498b3"
-  md-inverse-on-surface-dunkel: "#595264"
+  md-inverse-on-surface-dark: "#595264"
   md-scrim: "#000000"
-  md-scrim-dunkel: "#000000"
+  md-scrim-dark: "#000000"
   md-primary: "#6e4ea2"
-  md-primary-dunkel: "#e0cbff"
+  md-primary-dark: "#e0cbff"
   md-on-primary: "#fef7ff"
-  md-on-primary-dunkel: "#533e76"
+  md-on-primary-dark: "#533e76"
   md-primary-container: "#d1b4ff"
-  md-primary-container-dunkel: "#d5bbfc"
+  md-primary-container-dark: "#d5bbfc"
   md-on-primary-container: "#4a2a7c"
-  md-on-primary-container-dunkel: "#4a356c"
+  md-on-primary-container-dark: "#4a356c"
   md-secondary: "#4f6543"
-  md-secondary-dunkel: "#bccbb0"
+  md-secondary-dark: "#bccbb0"
   md-on-secondary: "#ecffdd"
-  md-on-secondary-dunkel: "#374430"
+  md-on-secondary-dark: "#374430"
   md-secondary-container: "#def9cd"
-  md-secondary-container-dunkel: "#394631"
+  md-secondary-container-dark: "#394631"
   md-on-secondary-container: "#4a603e"
-  md-on-secondary-container-dunkel: "#deedd1"
+  md-on-secondary-container-dark: "#deedd1"
   md-tertiary: "#406a19"
-  md-tertiary-dunkel: "#cafd9b"
+  md-tertiary-dark: "#cafd9b"
   md-on-tertiary: "#edffd7"
-  md-on-tertiary-dunkel: "#3a6312"
+  md-on-tertiary-dark: "#3a6312"
   md-tertiary-container: "#bcef8e"
-  md-tertiary-container-dunkel: "#bcef8e"
+  md-tertiary-container-dark: "#bcef8e"
   md-on-tertiary-container: "#315a08"
-  md-on-tertiary-container-dunkel: "#315a08"
+  md-on-tertiary-container-dark: "#315a08"
   md-error: "#ac3149"
-  md-error-dunkel: "#fd6f85"
+  md-error-dark: "#fd6f85"
   md-on-error: "#fff7f7"
-  md-on-error-dunkel: "#490013"
+  md-on-error-dark: "#490013"
   md-error-container: "#f76a80"
-  md-error-container-dunkel: "#8a1632"
+  md-error-container-dark: "#8a1632"
   md-on-error-container: "#68001f"
-  md-on-error-container-dunkel: "#ff97a3"
+  md-on-error-container-dark: "#ff97a3"
   md-inverse-primary: "#c2a0fb"
-  md-inverse-primary-dunkel: "#6a548e"
-  gut: "#007759"
-  gut-dunkel: "#55d0a6"
-  gut-flaeche: "#9cf4d0"
-  gut-flaeche-dunkel: "#004c38"
-  auf-gut-flaeche: "#003d2c"
-  auf-gut-flaeche-dunkel: "#7ff9cb"
-  warnung: "#965a00"
-  warnung-dunkel: "#ffa940"
-  warnung-flaeche: "#ffdcbc"
-  warnung-flaeche-dunkel: "#613900"
-  auf-warnung-flaeche: "#4f2d00"
-  auf-warnung-flaeche-dunkel: "#ffdcbc"
+  md-inverse-primary-dark: "#6a548e"
+  good: "#007759"
+  good-dark: "#55d0a6"
+  good-container: "#9cf4d0"
+  good-container-dark: "#004c38"
+  on-good-container: "#003d2c"
+  on-good-container-dark: "#7ff9cb"
+  warning: "#965a00"
+  warning-dark: "#ffa940"
+  warning-container: "#ffdcbc"
+  warning-container-dark: "#613900"
+  on-warning-container: "#4f2d00"
+  on-warning-container-dark: "#ffdcbc"
   live: "#cb0a62"
-  live-dunkel: "#ffa0b8"
-  live-flaeche: "#ffd9e0"
-  live-flaeche-dunkel: "#6f2b40"
-  auf-live-flaeche: "#6e0031"
-  auf-live-flaeche-dunkel: "#ffd9e0"
+  live-dark: "#ffa0b8"
+  live-container: "#ffd9e0"
+  live-container-dark: "#6f2b40"
+  on-live-container: "#6e0031"
+  on-live-container-dark: "#ffd9e0"
   watch: "#6d45d9"
-  watch-dunkel: "#9673ff"
-  watch-flaeche: "#e8ddff"
-  watch-flaeche-dunkel: "#473778"
-  auf-watch-flaeche: "#3c00a0"
-  auf-watch-flaeche-dunkel: "#e8ddff"
+  watch-dark: "#9673ff"
+  watch-container: "#e8ddff"
+  watch-container-dark: "#473778"
+  on-watch-container: "#3c00a0"
+  on-watch-container-dark: "#e8ddff"
   claim: "#00564b"
-  claim-dunkel: "#4ccfba"
-  claim-flaeche: "#93f4e1"
-  claim-flaeche-dunkel: "#004b41"
-  auf-claim-flaeche: "#003c34"
-  auf-claim-flaeche-dunkel: "#79f8e1"
+  claim-dark: "#4ccfba"
+  claim-container: "#93f4e1"
+  claim-container-dark: "#004b41"
+  on-claim-container: "#003c34"
+  on-claim-container-dark: "#79f8e1"
   streak: "#be561c"
-  streak-dunkel: "#db6c32"
-  streak-flaeche: "#ffdbcc"
-  streak-flaeche-dunkel: "#6e300e"
-  auf-streak-flaeche: "#5e2200"
-  auf-streak-flaeche-dunkel: "#ffdbcc"
+  streak-dark: "#db6c32"
+  streak-container: "#ffdbcc"
+  streak-container-dark: "#6e300e"
+  on-streak-container: "#5e2200"
+  on-streak-container-dark: "#ffdbcc"
   raid: "#4470d4"
-  raid-dunkel: "#a1baff"
-  raid-flaeche: "#dae2ff"
-  raid-flaeche-dunkel: "#26407b"
-  auf-raid-flaeche: "#00307b"
-  auf-raid-flaeche-dunkel: "#dae2ff"
+  raid-dark: "#a1baff"
+  raid-container: "#dae2ff"
+  raid-container-dark: "#26407b"
+  on-raid-container: "#00307b"
+  on-raid-container-dark: "#dae2ff"
   bets: "#8a077d"
-  bets-dunkel: "#d959c4"
-  bets-flaeche: "#ffd7f1"
-  bets-flaeche-dunkel: "#662d5b"
-  auf-bets-flaeche: "#65005b"
-  auf-bets-flaeche-dunkel: "#ffd7f1"
+  bets-dark: "#d959c4"
+  bets-container: "#ffd7f1"
+  bets-container-dark: "#662d5b"
+  on-bets-container: "#65005b"
+  on-bets-container-dark: "#ffd7f1"
   other: "#73747e"
-  other-dunkel: "#d0d1dd"
-  other-flaeche: "#e1e1ee"
-  other-flaeche-dunkel: "#40424b"
-  auf-other-flaeche: "#32343e"
-  auf-other-flaeche-dunkel: "#e1e1ee"
+  other-dark: "#d0d1dd"
+  other-container: "#e1e1ee"
+  other-container-dark: "#40424b"
+  on-other-container: "#32343e"
+  on-other-container-dark: "#e1e1ee"
+  logo-face: "#9f67f8"
+  logo-ink: "#3e1a73"
+  logo-helmet: "#bcef8e"
+  logo-brim: "#315a08"
+  logo-lamp: "#ffe38a"
+  logo-eye: "#ffffff"
 typography:
   display-l:
     fontFamily: "'Google Sans Flex', 'Google Sans', Roboto, system-ui, sans-serif"
@@ -203,54 +209,54 @@ rounded:
   r-xl: "28px"
   r-xl2: "32px"
 spacing:
-  fuge: "2px"
-  luecke-handy: "8px"
-  luecke: "12px"
-  rand-handy: "16px"
-  rand: "24px"
-  abschnitt: "32px"
+  seam: "2px"
+  gap-phone: "8px"
+  gap: "12px"
+  gutter-phone: "16px"
+  gutter: "24px"
+  section: "32px"
 components:
-  knopf-voll:
+  btn-filled:
     backgroundColor: "{colors.md-primary}"
     textColor: "{colors.md-on-primary}"
     typography: "{typography.label-l}"
     rounded: "{rounded.r-xl}"
     padding: "0 16px"
     height: "40px"
-  knopf-tonal:
+  btn-tonal:
     backgroundColor: "{colors.md-secondary-container}"
     textColor: "{colors.md-on-secondary-container}"
     typography: "{typography.label-l}"
     rounded: "{rounded.r-xl}"
     padding: "0 16px"
     height: "40px"
-  knopf-text:
+  btn-text:
     textColor: "{colors.md-primary}"
     typography: "{typography.label-l}"
     rounded: "{rounded.r-xl}"
     padding: "0 12px"
     height: "40px"
-  knopf-umriss:
+  btn-outlined:
     textColor: "{colors.md-on-surface-variant}"
     typography: "{typography.label-l}"
     rounded: "{rounded.r-xl}"
     padding: "0 16px"
     height: "40px"
-  knopf-gefahr:
+  btn-danger:
     backgroundColor: "{colors.md-error}"
     textColor: "{colors.md-on-error}"
     typography: "{typography.label-l}"
     rounded: "{rounded.r-xl}"
     padding: "0 16px"
     height: "40px"
-  gruppe-knopf:
+  segmented-button:
     backgroundColor: "{colors.md-surface-container-highest}"
     textColor: "{colors.md-on-surface-variant}"
     typography: "{typography.label-l}"
     rounded: "8px"
     padding: "0 14px"
     height: "40px"
-  gruppe-knopf-gewaehlt:
+  segmented-button-checked:
     backgroundColor: "{colors.md-secondary}"
     textColor: "{colors.md-on-secondary}"
     typography: "{typography.label-l}"
@@ -263,62 +269,62 @@ components:
     rounded: "10px"
     padding: "0 14px"
     height: "32px"
-  chip-gewaehlt:
+  chip-pressed:
     backgroundColor: "{colors.md-secondary-container}"
     textColor: "{colors.md-on-secondary-container}"
     typography: "{typography.label-l}"
     rounded: "16px"
     padding: "0 14px"
     height: "32px"
-  etikett:
+  tag:
     backgroundColor: "{colors.md-surface-container-highest}"
     textColor: "{colors.md-on-surface-variant}"
     typography: "{typography.label-m}"
     rounded: "{rounded.r-m}"
     padding: "2px 10px"
     height: "24px"
-  zeile:
+  row:
     backgroundColor: "{colors.md-surface-container}"
     textColor: "{colors.md-on-surface}"
     typography: "{typography.body-l}"
     rounded: "{rounded.r-xs}"
     padding: "12px 16px"
     height: "64px"
-  zeile-gewaehlt:
+  row-selected:
     backgroundColor: "{colors.md-secondary-container}"
     textColor: "{colors.md-on-secondary-container}"
     typography: "{typography.body-l}"
     rounded: "{rounded.r-l2}"
     padding: "12px 16px"
     height: "64px"
-  karte:
+  card:
     backgroundColor: "{colors.md-surface-container-low}"
     textColor: "{colors.md-on-surface}"
     rounded: "{rounded.r-xl}"
     padding: "20px"
-  platzkarte-eins:
+  slot-one:
     backgroundColor: "{colors.md-primary-container}"
     textColor: "{colors.md-on-primary-container}"
     rounded: "{rounded.r-xl}"
     padding: "16px"
-  platzkarte-zwei:
+  slot-two:
     backgroundColor: "{colors.md-tertiary-container}"
     textColor: "{colors.md-on-tertiary-container}"
     rounded: "{rounded.r-xl}"
     padding: "16px"
-  platzkarte-frei:
+  slot-free:
     backgroundColor: "{colors.md-surface-container-high}"
     textColor: "{colors.md-on-surface}"
     rounded: "{rounded.r-xl}"
     padding: "16px"
-  feld:
+  field:
     backgroundColor: "{colors.md-surface-container-highest}"
     textColor: "{colors.md-on-surface}"
     typography: "{typography.body-l}"
     rounded: "{rounded.r-m}"
     padding: "0 16px"
     height: "48px"
-  sparleiste:
+  save-bar:
     backgroundColor: "{colors.md-primary-container}"
     textColor: "{colors.md-on-primary-container}"
     typography: "{typography.label-l}"
@@ -330,237 +336,271 @@ components:
     textColor: "{colors.md-on-surface}"
     rounded: "{rounded.r-xl}"
     padding: "24px"
-  meldung:
+  toast:
     backgroundColor: "{colors.md-inverse-surface}"
     textColor: "{colors.md-inverse-on-surface}"
     typography: "{typography.body-m}"
     rounded: "{rounded.r-l}"
     padding: "8px 16px"
     height: "48px"
+  streak-badge:
+    backgroundColor: "{colors.streak}"
+    textColor: "{colors.md-surface-container-lowest}"
+    rounded: "16px"
+    height: "16px"
+  streak-badge-danger:
+    backgroundColor: "{colors.md-error}"
+    textColor: "{colors.md-on-error}"
+    rounded: "4.8px"
+    height: "16px"
 ---
 
 # Design System: Twitch Miner Panel
 
 ## Overview
 
-**Creative North Star: „Die zwei Plätze“**
+**Creative North Star: "The Two Slots"**
 
-Twitch zählt höchstens zwei Kanäle gleichzeitig. Diese zwei Plätze sind das Produkt, und das Panel ist um sie herum gebaut: zwei große, farbige Karten, die zeigen, wer sie hat und warum. Alles andere ordnet sich darunter, von den heutigen Punkten in großer Schrift bis zu den Regeln, die ruhig in verbundenen Listen stehen. Ein Raster aus lauter gleich großen Kennzahl-Kacheln gibt es hier bewusst nicht.
+Twitch counts at most two channels at a time. These two slots are the product, and the panel is built around them: two large colored cards that show who has them and why. Everything else comes after that, from today's points in large type to the rules that sit calmly in connected lists. A grid of equally sized metric tiles is deliberately absent.
 
-Die Formensprache ist Material 3 Expressive mit Material You. Aus einer Startfarbe entsteht das ganze Farbschema, Profilbilder stecken in Keksen, Kleeblättern und Sonnen, Fortschritt ist eine Welle, und Knöpfe werden beim Drücken eckiger. Die Bewegung federt, wo sich Form oder Ort ändern, und bleibt bei Farbe und Deckkraft ruhig.
+The form language is Material 3 Expressive with Material You. One seed color produces the whole scheme, avatars sit in cookies, clovers and suns, progress is a wave, and buttons get squarer while pressed. Motion springs where shape or place changes and stays calm for color and opacity. The logo belongs to the same world: a little miner with helmet, lamp and two eyes, drawn in the seed color.
 
-Hell und Dunkel folgen dem Gerät (oder der eigenen Wahl) und stammen aus derselben Startfarbe. Verbindlich ist der Code: Farben in `webui/static/js/farbe.js`, Maße in `css/tokens.css`, Bausteine in `js/ui.js`, `js/formen.js` und `js/felder.js`, ihr Aussehen in `css/bausteine.css`.
+Light and dark follow the device (or the viewer's choice) and come from the same seed color. The code is authoritative: colors in `webui/static/js/color.js`, sizes in `css/tokens.css`, components in `js/ui.js`, `js/shapes.js`, `js/avatar.js`, `js/logo.js` and `js/fields.js`, their looks in `css/components.css`. The module map and the list of old and new names are in [docs/frontend.md](docs/frontend.md).
 
 **Key Characteristics:**
-- Zwei Platzkarten auf Haupt- und Zusatzfarbe eröffnen die Übersicht.
-- Das Farbschema wird im Browser berechnet, Standard ist Violett mit frischem Grün.
-- Flächen trennen sich durch Tonwerte und 2px-Fugen, nicht durch Schatten.
-- Rund in Ruhe, eckiger beim Drücken.
-- Eine Schrift, Google Sans Flex, in großen Graden mit runden Enden.
-- Einstellungen werden direkt in der Zeile geändert und unten in der schwebenden Leiste gespeichert.
+- Two slot cards on the primary and tertiary containers open the overview.
+- The color scheme is computed in the browser, by default violet with fresh green.
+- Surfaces are separated by tone and 2px seams, not by shadows.
+- Round at rest, squarer while pressed.
+- One typeface, Google Sans Flex, with rounded stroke ends in large sizes.
+- Every channel keeps its own shape, with its watch streak as a flame badge below it.
+- Settings are changed right in their row and saved in the floating bar at the bottom.
 
 ## Colors
 
-Eine kräftige Startfarbe bestimmt alles; feste Bedeutungen wie „live“ oder „gut“ rücken im Farbton zu ihr hin, statt daneben zu stehen.
+One strong seed color decides everything; fixed meanings such as "live" or "good" shift their hue towards it instead of standing next to it.
 
-**So entsteht das Schema.** `schema({ color, variant }, dunkel)` rechnet mit Googles material-color-utilities (Spec 2025, Plattform `phone`, Kontrast 0) alle Rollen als `--md-*` aus. `faerben(look)` setzt sie auf `:root`, dazu `data-theme`, `color-scheme` und `theme-color`. `vorfaerben()` nimmt beim Laden die zuletzt benutzte Farbe, damit nichts umspringt. Standard ist `#9146ff` in der Variante `expressive`.
+**How the scheme is made.** `scheme({ color, variant }, dark)` computes all roles as `--md-*` with Google's material-color-utilities (spec 2025, platform `phone`, contrast 0). `applyColors(look)` puts them on `:root`, together with `--logo-*`, `data-theme`, `color-scheme` and `theme-color`. `applyStoredColors()` takes the last look while loading, so that nothing jumps. The default is `#9146ff` in the variant `expressive` (`DEFAULT_LOOK`).
 
-| Variante | Name im Panel | Wirkung |
+| Variant | Name in the panel | Effect |
 |---|---|---|
-| `expressive` | Expressiv | Neben- und Zusatzfarbe weichen deutlich ab (bei Violett: Grün) |
-| `vibrant` | Lebhaft | alles kräftig und nah an der Startfarbe |
-| `tonal` | Ruhig | gedämpft, wie von Android gewohnt |
+| `expressive` | Expressive | secondary and tertiary differ clearly (with violet: green) |
+| `vibrant` | Vibrant | everything strong and close to the seed color |
+| `tonal` | Calm | muted, as known from Android |
 
-Zur Wahl stehen zehn feste Startfarben, eine freie Farbe und bis zu vier Farben aus dem eigenen Logo (`farbenAusBild`).
+There are ten fixed seed colors, a free color and up to four colors from an uploaded logo (`colorsFromImage`).
 
-**Die Hexwerte sind Beispiele.** Die Werte im Kopf dieser Datei sind das berechnete Standardschema: `md-primary` ist hell, `md-primary-dunkel` dunkel. Der Zusatz `-dunkel` existiert nur hier; im Code heißt die Rolle in beiden Fällen `--md-primary`. Mit einer anderen Startfarbe gelten andere Werte, die Rollen bleiben.
+**The hex values are examples.** The values at the top of this file are the computed default scheme: `md-primary` is light, `md-primary-dark` is dark. The suffix `-dark` exists only here; in the code the role is `--md-primary` in both cases. Another seed color gives other values, the roles stay.
 
 ### Primary
-- **Hauptfarbe** (`--md-primary`): wichtigste Aktion, Regler, Verlaufslinie, Fokus im Eingabefeld, Textknöpfe, Rang der Favoriten.
-- **Hauptfläche** (`--md-primary-container`): erster Platz, Hauptschalter wenn an, laufender Drop, Speichern-Leiste, wichtige Ansagen.
+- **Primary** (`--md-primary`): most important action, slider, history line, focus in inputs, text buttons, rank of the favorites.
+- **Primary container** (`--md-primary-container`): first slot, main switches when on, running drop, save bar, important banners.
 
 ### Secondary
-- **Nebenfarbe** (`--md-secondary`): gewählter Teil einer Knopfgruppe und Fokusrahmen.
-- **Nebenfläche** (`--md-secondary-container`): tonale Knöpfe, aktives Ziel der Navigation, gewählter Chip, gewählte Zeile, Kanalpille. Im Dunkeln legt das Panel sie auf Ton 28 und ihren Text auf Ton 92. Nach Spec wäre die Fläche fast schwarz, und Knöpfe sähen ausgeschaltet aus.
+- **Secondary** (`--md-secondary`): chosen part of a button group and focus ring.
+- **Secondary container** (`--md-secondary-container`): tonal buttons, active navigation item, chosen chip, selected row, channel pill. In the dark the panel puts it on tone 28 and its text on tone 92. By the spec the surface would be almost black, and buttons would look switched off.
 
 ### Tertiary
-- **Zusatzfläche** (`--md-tertiary-container`): zweiter Platz, Drop-Codes, Form hinter dem Icon leerer Ansichten.
+- **Tertiary container** (`--md-tertiary-container`): second slot, drop codes, shape behind the icon of empty views, helmet of the miner.
 
 ### Neutral
-- **Seite** (`--md-surface`): Hintergrund, Kopfleiste.
-- **Behälter** (`--md-surface-container-low` bis `-highest`): Karten (low), Zeilen und Navigation (ohne Zusatz), Dialog, Menü und Suche (high), Eingaben und ruhende Gruppenknöpfe (highest).
-- **Text** (`--md-on-surface`) und **leiser Text** (`--md-on-surface-variant`): Inhalt und Erklärung.
-- **Linien** (`--md-outline`, `--md-outline-variant`): Schalterschiene, Umrisse, Trennlinien.
+- **Surface** (`--md-surface`): background and top bar.
+- **Containers** (`--md-surface-container-low` to `-highest`): cards (low), rows and navigation (no suffix), dialog, menu and search (high), inputs and resting group buttons (highest).
+- **Text** (`--md-on-surface`) and **quiet text** (`--md-on-surface-variant`): content and explanation.
+- **Lines** (`--md-outline`, `--md-outline-variant`): switch track, outlines, dividers.
 
-### Feste Bedeutungen
-Jede hat drei Werte: `--name` für Striche, Flächen und Zeichen, `--name-flaeche` als ruhigen Untergrund (Ton 90 hell, 28 dunkel) und `--auf-name-flaeche` als Text darauf (Ton 22 hell, 90 dunkel). `Blend.harmonize` schiebt den Farbton zur Startfarbe. `gut`, `warnung` und `live` nutzen Ton 44 hell und 76 dunkel. Fehler nehmen die Material-Rolle `--md-error`.
+### Fixed Meanings
+Each has three values: `--name` for strokes, areas and signs, `--name-container` as a quiet background (tone 90 light, 28 dark) and `--on-name-container` as the text on it (tone 22 light, 90 dark). `Blend.harmonize` shifts the hue towards the seed color. `good`, `warning` and `live` use tone 44 in light and 76 in dark. Errors take the Material role `--md-error`.
 
-Die sechs Punktequellen haben eigene Töne, damit Nachbarn im Balken sich auch bei Farbfehlsichtigkeit unterscheiden:
+The six sources of points have tones of their own, so that neighbours in the bar stay apart even with color blindness:
 
-| Token | Quelle | Ausgangsfarbe | Ton hell | Ton dunkel |
+| Token | Source | Base color | Tone light | Tone dark |
 |---|---|---|---|---|
-| `--watch` | Zuschauen | #7c6cff | 42 | 58 |
+| `--watch` | Watching | #7c6cff | 42 | 58 |
 | `--claim` | Bonus | #1fa97c | 32 | 76 |
 | `--streak` | Streak | #f08a24 | 49 | 58 |
 | `--raid` | Raid | #2f8fe8 | 49 | 76 |
-| `--bets` | Wetten | #e0509a | 32 | 58 |
-| `--other` | Sonstiges | #8b8f98 | 49 | 84 |
+| `--bets` | Bets | #e0509a | 32 | 58 |
+| `--other` | Other | #8b8f98 | 49 | 84 |
 
-In Diagrammen setzen die Klassen `.q-watch` bis `.q-other` daraus `--q`, `--q-flaeche` und `--q-text`; im Protokoll machen das `.f-*` mit `--f` und `--auf-f`.
+In charts the classes `.src-watch` to `.src-other` turn them into `--src`, `--src-container` and `--on-src-container`; in the log `.ev-*` does the same with `--ev` and `--on-ev`.
+
+### Logo
+`logoColors(look)` gives `--logo-face` (hue of the seed, tone 56), `--logo-ink` (tone 20), `--logo-helmet` and `--logo-brim` (tertiary container and its text from the light scheme). They follow the seed color and the variant but are the same in light and dark, so the miner stays recognizable. The lamp (`#ffe38a`) and the white of the eyes (`#ffffff`) never change.
 
 ### Named Rules
-**Die Startfarben-Regel.** Eine Farbe steht nie als Hexwert im CSS. Sie kommt als Rolle aus `farbe.js`; eine neue feste Bedeutung kommt dort in `FEST`.
+**The Seed Color Rule.** A color is never written as a hex value in the CSS. It comes as a role from `color.js`; a new fixed meaning goes into `FIXED` there.
 
-**Die Paar-Regel.** Text auf einer Fläche nimmt immer deren Gegenstück, also `--md-on-primary-container` auf `--md-primary-container` und `--auf-gut-flaeche` auf `--gut-flaeche`. So hält der Kontrast bei jeder Startfarbe.
+**The Pair Rule.** Text on a surface always takes its counterpart, so `--md-on-primary-container` on `--md-primary-container` and `--on-good-container` on `--good-container`. That keeps the contrast with every seed color.
 
-**Die Nie-nur-Farbe-Regel.** Quellen und Zustände tragen neben der Farbe immer einen Namen, ein Icon oder ein Vorzeichen, und Tagebalken und Verlauf lassen sich auch als Tabelle zeigen.
+**The Never Color Alone Rule.** Next to their color, sources and states always carry a name, an icon or a sign, and daily bars and history can also be shown as a table.
 
 ## Typography
 
-**Display Font:** Google Sans Flex (dann Google Sans, Roboto, system-ui)
+**Display Font:** Google Sans Flex (then Google Sans, Roboto, system-ui)
 **Body Font:** Google Sans Flex
-**Mono Font:** ui-monospace, Roboto Mono, Menlo, Consolas; nur für Befehle in Anleitungen
+**Mono Font:** ui-monospace, Roboto Mono, Menlo, Consolas; only for commands in guides
 
-**Character:** Eine einzige variable Schrift trägt alles, lokal ausgeliefert. Große Grade bekommen mit `font-variation-settings: 'ROND' 100` runde Strichenden, kleine bleiben sachlich.
+**Character:** A single variable typeface carries everything and is served locally. Large sizes get rounded stroke ends with `font-variation-settings: 'ROND' 100`, small ones stay plain.
 
 ### Hierarchy
-- **Display** (`--display-l`, `-m`, `-s`; 500): Punkte von heute, Wettbilanz, Kontostand, Anmeldung.
-- **Headline** (`--headline-l`, `-m`, `-s`; 500): Seitentitel (m, auf dem Handy s), Kanalname auf breiten Platzkarten, Dialogtitel (s).
-- **Title** (`--title-l` 500, `--title-m` und `-s` 600): Abschnitte (l), Unterabschnitte und Werte (m), Namen in Tabellen (s).
-- **Body** (`--body-l`, `-m`, `-s`; 400): Zeilentitel (l, mit 500), Fließtext (m), Nebenangaben (s). Erklärungen bleiben unter 65 bis 72 Zeichen.
-- **Label** (`--label-l`, `-m`; 600): Knöpfe, Chips, Etiketten, Tabellenköpfe.
+- **Display** (`--display-l`, `-m`, `-s`; 500): today's points, result of bets, balance, sign-in.
+- **Headline** (`--headline-l`, `-m`, `-s`; 500): page title (m, on phones s), channel name on wide slot cards, dialog title (s).
+- **Title** (`--title-l` 500, `--title-m` and `-s` 600): sections (l), subsections and values (m), names in tables (s).
+- **Body** (`--body-l`, `-m`, `-s`; 400): row titles (l, with 500), running text (m), side notes (s). Explanations stay below 65 to 72 characters per line.
+- **Label** (`--label-l`, `-m`; 600): buttons, chips, tags, table heads.
 
-Die Tokens sind fertige `font`-Kurzformen: `font: var(--title-l)`. Die Kurzform setzt `font-variation-settings` zurück, deshalb steht `ROND` immer dahinter.
+The tokens are complete `font` shorthands: `font: var(--title-l)`. The shorthand resets `font-variation-settings`, so `ROND` always comes after it.
+
+### Languages
+The panel exists in German and English. Every text comes from `t()` or `rich()`, numbers and dates from `num()`, `percent()`, `date()` and `duration()` in `i18n.js`. German is usually longer, so controls grow with their text, and rows and groups wrap or share the width instead of cutting off.
 
 ### Named Rules
-**Die Rund-ab-Titel-Regel.** `ROND` 100 gehört zu `h1`, `h2`, Namen und großen Zahlen ab `--title-l`. Fließtext, Knöpfe und Tabellen bleiben ohne.
+**The Round From Title Rule.** `ROND` 100 belongs to `h1`, `h2`, names and large numbers from `--title-l` up. Running text, buttons and tables go without.
 
-**Die Ziffern-Regel.** Zahlen, die sich ändern oder untereinander stehen, nutzen `tabular-nums` (`.ziffern`).
+**The Digits Rule.** Numbers that change or stand below each other use `tabular-nums` (`.tabular`).
 
 ## Layout
 
-Der Rahmen ist eine App: Navigation, feste Kopfleiste (72px) mit Titel und Status, darunter die Seite mit 32px zwischen Abschnitten und höchstens 1680px Breite.
+The frame is an app: navigation, sticky top bar (72px) with title and status, below it the page with 32px between sections and at most 1680px width.
 
-| Fenster | Navigation | Seitenrand `--rand` | Lücke `--luecke` |
+| Window | Navigation | Page margin `--gutter` | Space `--gap` |
 |---|---|---|---|
-| Handy, unter 600px | unten, 72px, vier Ziele und „Mehr“ | 16px | 8px |
-| Tablet, ab 600px | Schiene links, 96px, alle acht | 24px | 12px |
-| PC, ab 1240px | breite Schiene, 248px, Text neben Icon | 24px | 12px |
+| Phone, below 600px | bottom, 72px, four items and "More" | 16px | 8px |
+| Tablet, from 600px | rail on the left, 96px, all eight | 24px | 12px |
+| PC, from 1240px | wide rail, 248px, text next to the icon | 24px | 12px |
 
-`@media` regelt nur Rahmen, Seitenrand, Blätter (ab 840px von rechts) und die Anmeldung (ab 900px zweispaltig). Inhalte fragen ihren Behälter: `@container seite` und auf den Karten `@container platz`. So passt derselbe Baustein auch in ein schmales Blatt. Wiederkehrende Umbrüche liegen bei 520 und 620px (Zeilen brechen um), 840 bis 860px (Liste und Detail nebeneinander), 940px (zwei Spalten) und 1100px (Übersicht mit Seitenspalte).
+`@media` only decides about the frame, page margin, sheets (from the right as of 840px) and the sign-in page (two columns from 900px). Content asks its container: `@container page`, and on the cards `@container slot`. That way the same component also fits into a narrow sheet. Common breaks are 520 and 620px (rows wrap), 840 to 860px (list and detail side by side), 940 to 960px (two columns) and 1100px (overview with a side column).
 
-**Seitenmuster:**
-- **Zwei Platzkarten:** gestapelt, ab 600px nebeneinander; „Heute“ steht darunter und ab 1100px als Spalte rechts (336px, ab 1300px 380px). Jeder Kanal behält seine Karte, solange er geschaut wird. Ein freier Platz wird neutral und sagt, warum er frei ist.
-- **Verbundene Listen:** Einstellungen, Kanäle, Drops und Regeln. Zeilen stehen mit 2px Fuge, außen rund, innen fast eckig.
-- **Liste und Detail** (`.bereiche`): System und Meldungen. Unter 840px erst die Liste, dann der Bereich mit Zurück-Knopf; darüber beides nebeneinander, die Liste bleibt stehen.
-- **Blätter** (`blatt`): Kanaldetails und „Kanal anpassen“, von unten oder ab 840px rechts mit 520px Breite. „Mehr“ bleibt mit `niedrig` unten.
-- **Speichern-Leiste:** erscheint nur bei ungespeicherten Änderungen, nennt ihre Zahl oder die fehlerhaften Eingaben und bietet „Verwerfen“ und „Speichern“. Der Inhalt bekommt dann unten 112px Luft.
-- **Leer und Fehler:** `leer` sagt, was hier erscheinen wird. Schlägt das erste Laden fehl, zeigt `ladefehler` einen Hinweis mit „Noch mal versuchen“; schlägt nur das Nachladen fehl, bleiben die alten Zahlen stehen.
+**Page patterns:**
+- **Two slot cards:** stacked, from 600px side by side; "Today" is below them and from 1100px a column on the right (336px, from 1300px 380px). Every channel keeps its card as long as it is watched. A free slot turns neutral and says why it is free.
+- **Connected lists:** settings, channels, drops and rules. Rows have a 2px seam, round outside, almost square inside.
+- **List and detail** (`listDetail`): System and Alerts. Below 840px first the list, then the area with a back button; above that side by side, and the list stays in place.
+- **Sheets** (`sheet`): channel details and "Customize channel", from the bottom or from 840px on the right, 520px wide. "More" stays at the bottom with `short`.
+- **Save bar:** appears only with unsaved changes, names their number or the wrong inputs and offers "Discard" and "Save". The content then gets 112px of room at the bottom.
+- **Empty and failed:** `empty` says what will appear here. If the first loading fails, `loadError` shows a notice with "Try again"; if only a refresh fails, the old numbers stay.
 
 ### Named Rules
-**Die 48-Pixel-Regel.** Auf Touch-Geräten (`pointer: coarse`) sind Knöpfe, Gruppenknöpfe und Chips 40px hoch gezeichnet und 48px hoch zu treffen. Die Differenz liegt unsichtbar in `::after` mit `inset: -4px 0`. Eine rollende Gruppe bekommt dafür 4px Polster, sonst schneidet sie den Überstand ab.
+**The 48 Pixel Rule.** On touch devices (`pointer: coarse`) buttons, group buttons and chips are drawn 40px high and can be hit at 48px. The difference is invisible in `::after` with `inset: -4px 0`. A scrolling group gets 4px of padding for it, otherwise it cuts off the overhang.
 
 ## Elevation & Depth
 
-Tiefe entsteht durch Tonwerte: Die Seite ist am ruhigsten, jede Ebene darüber ein Stück farbiger. Was in der Seite liegt, hat keinen Schatten. Nur was wirklich schwebt oder gezogen wird, bekommt einen.
+Depth comes from tone: the page is the calmest, every level above it a little more colorful. What lies in the page has no shadow. Only what really floats or is dragged gets one.
 
 ### Shadow Vocabulary
-- **Schwebend** (`--shadow-2`: `0 1px 2px rgb(0 0 0 / .3), 0 2px 6px 2px rgb(0 0 0 / .15)`): Menü, Vorschlagsliste, Diagramm-Tooltip.
-- **Angehoben** (`--shadow-3`: `0 1px 3px rgb(0 0 0 / .3), 0 4px 8px 3px rgb(0 0 0 / .15)`): Speichern-Leiste, kurze Meldung, gezogene Zeile, Knopf für neue Protokolleinträge.
+- **Floating** (`--shadow-2`: `0 1px 2px rgb(0 0 0 / .3), 0 2px 6px 2px rgb(0 0 0 / .15)`): menu, suggestions, chart tooltip.
+- **Raised** (`--shadow-3`: `0 1px 3px rgb(0 0 0 / .3), 0 4px 8px 3px rgb(0 0 0 / .15)`): save bar, toast, dragged row, button for new log entries.
 
-Dialoge und Blätter heben sich durch einen Schleier ab (`--md-scrim` mit 45 %). Ein `inset`-Schatten ist im Code immer ein Umriss, keine Höhe.
+Dialogs and sheets stand out through a veil (`--md-scrim` at 45%). An `inset` shadow in the code is always an outline, never height, and the 2px ring around the flame badge only cuts it out of the avatar.
 
-**Zustandsebene:** Hover und Druck legen die Textfarbe durchsichtig über das Element (`--hover` 8 %, `--press` 12 %). So stimmt der Zustand auf jeder Fläche, ohne eigene Hover-Farben.
+**State layer:** Hover and press put the text color see-through over the element (`--hover` 8%, `--press` 12%). So the state is right on every surface, without hover colors of its own.
 
-**Reihenfolge:** Kopfleiste 10, Speichern-Leiste 15, Navigation 20, kurze Meldung 30. Dialoge, Blätter und Menüs liegen in der obersten Ebene des Browsers.
+**Order:** top bar 10, save bar 15, navigation 20, toast 30. Dialogs, sheets and menus are in the top layer of the browser.
 
 ## Shapes
 
-**Ecken.** Kleine Radien gehören nach innen, große nach außen: Zeile innen `--r-xs`, außen `--r-l2`; Eingaben und kleine Behälter `--r-m`, Hinweise und Menüs `--r-l`, Karten, Dialoge und Blätter `--r-xl`, Platzkarten ab 600px `--r-xl2`. Knöpfe und Leisten sind Pillen, ihr Radius ist mindestens die halbe Höhe.
+**Corners.** Small radii belong inside, large ones outside: row inside `--r-xs`, outside `--r-l2`; inputs and small containers `--r-m`, notices and menus `--r-l`, cards, dialogs and sheets `--r-xl`, slot cards from 600px `--r-xl2`. Buttons and bars are pills, their radius is at least half their height.
 
-**Formwechsel.** Beim Drücken wird Rundes eckiger: der 40px-Knopf auf 10px, der 56px-Knopf auf 14px, der Gruppenknopf auf 4px. Umgekehrt wird Gewähltes runder: Gruppenknopf auf 20px, Chip auf 16px, Zeile auf `--r-l2`. Beim Druck auf den Kanalnamen rundet sich die ganze Platzkarte auf 56px.
+**Changing shape.** Round things get squarer while pressed: the 40px button to 10px, the 56px button to 14px, the group button to 4px. The other way round, chosen things get rounder: group button to 20px, chip to 16px, row to `--r-l2`. Pressing the channel name rounds the whole slot card to 56px. The flame badge is a pill and gets squarer when the streak is at risk.
 
-**Formen.** `FORMEN` in `formen.js` kennt zehn Umrisse mit je 144 Punkten: `kreis`, `keks4`, `keks6`, `keks7`, `keks9`, `keks12`, `klee4`, `klee8`, `sonne`, `blume`. Weil alle gleich viele Punkte haben, lassen sie sich ineinander verwandeln. `formVon(name)` gibt demselben Kanal immer dieselbe Form, so erkennt man ihn auch ohne Bild wieder. Formen tragen Bilder, Icons und Ladeanzeigen, nie Text oder Bedienung.
+**Shapes.** `SHAPES` in `shapes.js` knows ten outlines with 144 points each: `circle`, `cookie4`, `cookie6`, `cookie7`, `cookie9`, `cookie12`, `clover4`, `clover8`, `sunny`, `flower`. Because all have the same number of points, any of them can morph into any other. `shapeOf(name)` always gives a channel the same shape, so it is recognizable without a picture. Shapes carry pictures, icons and loaders, never text or controls. The face of the miner is a `cookie9` too.
 
 ## Components
 
-Seiten bauen keinen Baustein nach. Was es gibt, kommt aus `ui.js`, `formen.js`, `felder.js` oder `diagramme.js`.
+Pages never rebuild a component. What exists comes from `ui.js`, `shapes.js`, `avatar.js`, `logo.js`, `fields.js` or `charts.js`.
 
 ### Buttons
-Rund und klar, mit spürbarem Druck.
-- **`knopf(text, { icon, art, groesse })`:** 40px hoch (`s`), 16px Polster; `m` mit 56px für die eine große Aktion einer Ansicht; `xs` (32px) und `l` (96px) sind vorhanden. Mit `href` wird daraus ein Link.
-- **`voll`:** die wichtigste Aktion. **`tonal`** (Standard): alles daneben. **`text`:** Abbrechen, Verwerfen und Aktionen in Hinweisen. **`umriss`:** zurückhaltend auf farbiger Fläche. **`gefahr`:** Bestätigung einer zerstörenden Aktion im Dialog.
-- **`iconknopf(icon, text)`:** nur Icon, `text` ist Pflicht und wird Tooltip und Name für Screenreader. Mit `gedrueckt` ein Umschalter mit gefülltem Icon.
-- **Gesperrt:** Text mit 42 %, Fläche mit 10 % der Textfarbe. **Fokus:** 3px `--md-secondary` mit 2px Abstand, überall gleich.
-- **Geteilter Knopf** (`.spaltknopf`): Status links, Menü rechts, nur oben in der Kopfleiste.
+Round and clear, with a press you can feel.
+- **`button(text, { icon, kind, size })`:** 40px high (`s`), 16px padding; `m` with 56px for the one big action of a view; `xs` (32px) and `l` (96px) exist. With `href` it becomes a link.
+- **`filled`:** the most important action. **`tonal`** (default): everything next to it. **`text`:** cancel, discard and actions in notices. **`outlined`:** restrained on a colored surface. **`danger`:** confirms a destructive action in a dialog.
+- **`iconButton(icon, text)`:** icon only, `text` is required and becomes tooltip and name for screen readers. With `pressed` it is a toggle with a filled icon.
+- **Disabled:** text at 42%, surface at 10% of the text color. **Focus:** 3px `--md-secondary` with 2px distance, the same everywhere.
+- **Split button** (`.split-btn`): status on the left, menu on the right, only in the top bar.
 
 ### Chips
-- **`gruppe(name, wahl, wert, onpick)`:** genau eine von wenigen Möglichkeiten, etwa Zeiträume. Tastatur mit Pfeiltasten. `voll` füllt die Breite, `rollt` läuft seitlich.
-- **`chip(text, { an, onclick })`:** Filter, die einzeln an und aus gehen; an bekommt er einen Haken. Mit `onweg` ein fester Chip mit Kreuz.
-- **`etikett(text, ton, icon)`:** beschreibt nur, ist nie klickbar. Töne: `gut`, `warnung`, `fehler`, `live`, `primaer`, `leise`.
-- **`kanalpille(name, { bild, href })`:** ein Kanal mitten im Text oder als Link.
+- **`segmented(name, options, value, onpick)`:** exactly one of a few choices, such as periods, theme or language. Arrow keys work. `fill` takes the full width, `scrolls` runs sideways.
+- **`chip(text, { on, onclick })`:** filters that go on and off one by one; when on, it gets a check mark. With `onremove` a fixed chip with a cross.
+- **`tag(text, tone, icon)`:** only describes, can never be clicked. Tones: `good`, `warning`, `error`, `live`, `primary`, `quiet`. On slot cards it takes 12% of the card's text color.
+- **Guest tag:** a quiet tag "Guest" with a person icon marks a channel that is only watched for a drop, on its slot card and in its sheet. Its tooltip says what is left out.
+- **`channelPill(name, { image, streak, href })`:** a channel in the middle of a text or as a link.
 
 ### Cards / Containers
-- **`abschnitt(titel, text, inhalt, { aktionen })`:** Überschrift, ein Satz Erklärung, Inhalt. Der normale Aufbau jeder Seite.
-- **`karte(inhalt, { ton })`:** für Inhalte, die keine Liste sind, etwa Diagramme und Bilanz. 20px Polster, Töne `hoch`, `primaer`, `sekundaer`, `tertiaer`, `umriss`.
-- **`liste(zeilen)` und `zeile(titel, text, { vorn, hinten, unten })`:** erste Wahl für alles Gleichartige. Mindestens 64px hoch; mit `onclick` oder `href` ist die ganze Zeile klickbar.
-- **`hinweis(text, { ton, aktion })`:** Lage im Zusammenhang der Seite. Was den ganzen Miner betrifft, steht als `.ansage` über der Seite.
-- **`.tabelle`:** viele Zahlen im Vergleich. Die Kanalliste ist auf breiten Seiten Tabelle, auf dem Handy Liste.
+- **`section(title, text, content, { actions })`:** heading, one sentence of explanation, content. The normal build of every page.
+- **`card(content, { tone })`:** for content that is not a list, such as charts and results. 20px padding, tones `high`, `primary`, `secondary`, `tertiary`, `outlined`.
+- **`list(rows)` and `row(title, text, { leading, trailing, below })`:** first choice for everything of the same kind. At least 64px high; with `onclick` or `href` the whole row can be clicked.
+- **`notice(text, { tone, action })`:** a situation in the context of the page. What concerns the whole miner is a `.banner` above the page.
+- **`.table`:** many numbers to compare. The list of channels is a table on wide pages and a list on phones.
 
 ### Inputs / Fields
-- **`feld(base, f)`** aus `felder.js` baut jede Einstellung als Zeile und wählt das Bedienelement nach `type`: `bool` Schalter, `select` Auswahl, Prozent Regler, sonst Zahl oder Text. Es hält sich selbst aktuell und zeigt Fehler unter der Erklärung.
-- **Abweichung je Kanal:** `erben` bietet „Standard (…)“ als Möglichkeit an. Eigene Werte heben sich mit getönter Zeile und Marke ab.
-- **`schalter`, `auswahl`, `regler`, `suchfeld`** gibt es auch einzeln. Felder sind 48px hoch, gefüllt, ohne Rahmen; im Fokus 2px `--md-primary`, bei Fehlern 2px `--md-error`.
-- Auf farbigen Karten setzt die Karte `--schalter` und `--schalter-auf`, sonst verschwimmt die Schiene mit dem Grund.
+- **`field(base, f)`** from `fields.js` builds every setting as a row and picks the control by `type`: `bool` switch, `select` drop-down, percent slider, otherwise number or text. It keeps itself up to date and shows errors below the explanation.
+- **Own value of a channel:** `inherit` offers the default as a choice. Own values stand out with a tinted row and a mark.
+- **`toggle`, `select`, `slider`, `searchField`** also exist on their own. Fields are 48px high, filled, without a border; 2px `--md-primary` in focus, 2px `--md-error` with errors.
+- On colored cards the card sets `--switch-on` and `--switch-thumb`, otherwise the track blends into the background.
+- **Language:** a row with a button group ("Same as device", "Deutsch", "English") under System, Appearance. Languages stand in their own language. The choice is shown at once and counts for everyone after saving; light and dark is per device and needs no saving.
 
 ### Navigation
-Acht Ziele mit Icon und Text, das aktive gefüllt und auf einer Pille aus `--md-secondary-container`. Auf dem Handy stehen Übersicht, Kanäle, Drops und Wetten unten, der Rest hinter „Mehr“.
+Eight items with icon and text, the active one filled and on a pill of `--md-secondary-container`. On phones Overview, Channels, Drops and Bets are at the bottom, the rest behind "More". From 600px the logo with the name of the panel is on top.
 
-### Fenster und Meldungen
-- **`frage(titel, text, ja)`:** Ja oder Nein vor Folgenschwerem. Der Text sagt, was passiert; der Knopf nennt die Aktion.
-- **`formular(…)`:** Eingaben, die sofort wirken, etwa ein neues Passwort. Bei einem Fehler bleibt es offen.
-- **`blatt(titel, bauen)`:** Details und längere Einstellungen, ohne die Seite zu verlassen.
-- **`menue(anker, eintraege)`:** seltene Aktionen an einem Knopf, 48px je Eintrag.
-- **`meldung(text, aktion)`:** kurze Rückmeldung unten, 4,5 Sekunden, mit Aktion 8.
-- **`leer(icon, titel, text, aktion)`:** leere Ansicht mit Form, Icon und einem Satz.
+### Windows and Messages
+- **`ask(title, text, yes)`:** yes or no before something with consequences. The text says what happens, the button names the action.
+- **`formDialog(…)`:** inputs that take effect at once, such as a new password. It stays open after an error.
+- **`sheet(title, build)`:** details and longer settings without leaving the page.
+- **`menu(anchor, entries)`:** rare actions at a button, 48px per entry.
+- **`toast(text, action)`:** short feedback at the bottom, 4.5 seconds, with an action 8.
+- **`empty(icon, title, text, action)`:** empty view with shape, icon and one sentence.
 
-### Formen und Fortschritt
-- **`profilbild(name, { bild, groesse })`:** Kanal in seiner Form, ohne Bild mit Anfangsbuchstabe; 40, 56, 96 oder 144px.
-- **`formflaeche(gestalt, inhalt)`:** Icon auf ruhender Form.
-- **`welle(wert)`:** Fortschritt mit bekanntem Ende. `.setze(wert)` schiebt weiter, ohne neu zu bauen.
-- **`laden(text, groesse)`:** Warten ohne bekanntes Ende, eine sich verwandelnde Form.
+### Avatars and Streaks
+- **`avatar(name, { image, streak, size })`:** a channel in its shape, without a picture with its first letter; 40, 56, 96 or 144px, CSS may set others.
+- **Flame badge** (`.streak-badge`): filled flame and number on `--streak`, centered on the lower edge. It grows with the avatar (16 to 30px high) and hangs 7 to 9px below it, so that room stays free. 0 or unknown shows none, above 999 it says "999+".
+- **At risk:** `--md-error`, an empty flame and squarer corners, so the state is not color alone. The tooltip says until when, if Twitch gives a time.
+- **Ring:** 2px in the color of the surface behind. Surfaces other than `--md-surface-container` set `--avatar-ring`.
+- **`streakCount(streak)`:** the same flame and number, small next to a name. The dot for "live" goes to the top right.
 
-### Diagramme
-`herkunftsbalken` und `herkunftsliste` zeigen, woher Punkte kamen. `tagebalken` zeigt Tage, `verlaufslinie` den Kontostand als Stufen. `tabellenknopf` und `alsTabelle` bieten die Zahlen beider als Tabelle in gleicher Höhe.
+### Logo
+`logo({ image, size, mood })` draws the miner or shows the uploaded logo, which replaces him everywhere, also in the browser tab.
+- **`still`:** navigation and settings. **`awake`:** blinks and looks towards the mouse, on the sign-in page and when nobody is live. **`asleep`:** eyes closed, lamp off, when the miner is stopped.
+- His two eyes stand for the two slots. Moods are for quiet, empty moments, never next to live data.
 
-### Bewegung
-Zwei Familien: `--spatial-*` federt über das Ziel hinaus und gilt für Form, Größe und Ort; `--effects-*` federt nicht und gilt für Farbe und Deckkraft. Kleines nimmt `-fast`, Blätter und Leisten den mittleren Wert, `--spatial-slow` nur der Kanalwechsel auf einer Platzkarte. Seitenwechsel laufen über View Transitions und lassen Klicks durch. Bei `prefers-reduced-motion` fallen Federn auf 1ms, die Ladeform steht still, und Seiten wechseln ohne Übergang.
+### Shapes and Progress
+- **`iconShape(shape, content)`:** icon on a resting shape.
+- **`wave(value)`:** progress with a known end. `.set(value)` moves it on without building it again.
+- **`loader(text, size)`:** waiting without a known end, a shape that keeps changing.
 
-### Technischer Rahmen
-Die CSP ist `default-src 'self'` mit `data:` nur für Bilder. Daraus folgt für die Gestaltung:
-- Kein `style`-Attribut im HTML und kein `<style>`. Dynamische Werte setzt `h()` über `vars` als CSS-Variable (`vars: { '--n': 3 }`), der Rest sind Klassen.
-- Schrift, Icons und Farbmodul liegen im Projekt. Nichts kommt zur Laufzeit von außen.
-- Icons sind Material Symbols Rounded als SVG aus `vendor/icons.js`, über `icon(name, { voll })`.
-- Teilbereiche aktualisiert `wenn(box, key, bauen)` nur bei echter Änderung. Fokus, Scrollstelle und Animationen bleiben.
+### Charts
+`sourceBar` and `sourceList` show where points came from, `dailyBars` shows days, `historyLine` the balance as steps. `tableToggle` and `dataTable` offer the numbers of both as a table of the same height.
+- **Marks:** events sit as small pills with icon below the history line. Those that would overlap become one with a number.
+- **`markFilter(marks, onchange)`:** one chip per group below the history, filter and legend in one: colored sign when on, only an outline when off. Streak, raids and bets are on at first; bonus, watching and spent are off and get lanes of their own. The chart grows with its lanes, the line keeps its height.
+
+### Motion
+Two families: `--spatial-*` springs past its goal and is for shape, size and place; `--effects-*` does not spring and is for color and opacity. Small things take `-fast`, sheets and bars the middle value, `--spatial-slow` only the change of channel on a slot card. Changing pages runs through View Transitions and lets clicks through. With `prefers-reduced-motion` springs drop to 1ms, the loader stands still, the miner neither blinks nor follows the mouse, and pages change without a transition.
+
+### Technical Frame
+The CSP is `default-src 'self'` with `data:` only for images. For the design that means:
+- No `style` attribute in HTML and no `<style>`. Dynamic values are set by `h()` through `vars` as custom properties (`vars: { '--n': 3 }`), the rest are classes.
+- Typeface, icons and color module are part of the project. Nothing comes from outside at runtime.
+- Icons are Material Symbols Rounded as SVG from `vendor/icons.js`, through `icon(name, { filled })`.
+- `patch(box, key, build)` updates parts only when something really changed. Focus, scroll position and animations stay.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** Farben nur als Rolle nehmen und Fläche und Text paaren (`--md-primary-container` mit `--md-on-primary-container`).
-- **Do** neue Ansichten in beiden Themen und allen drei Varianten prüfen; im Dunkeln ist `--md-primary-container` im Standardschema fast so hell wie `--md-primary`.
-- **Do** Gleichartiges als `liste` mit `zeile` bauen, mit 2px Fuge.
-- **Do** jede Einstellung in einem Satz erklären, über `hint` in `feld`.
-- **Do** Inhalte mit `@container seite` umbrechen, damit sie auch im Blatt passen.
-- **Do** kleine Bedienelemente auf Touch-Geräten auf 48px Trefferhöhe bringen.
-- **Do** `--spatial-*` für Form und Ort und `--effects-*` für Farbe und Deckkraft verwenden.
-- **Do** leere Ansichten sagen lassen, was hier erscheinen wird.
+- **Do** take colors only as roles and pair surface and text (`--md-primary-container` with `--md-on-primary-container`).
+- **Do** check new views in both themes, all three variants and both languages; in the dark, `--md-primary-container` of the default scheme is almost as bright as `--md-primary`.
+- **Do** build things of the same kind as `list` with `row`, with a 2px seam.
+- **Do** explain every setting in one sentence, through `hint` in `field`.
+- **Do** wrap content with `@container page`, so that it also fits into a sheet.
+- **Do** give small controls a touch height of 48px on touch devices.
+- **Do** use `--spatial-*` for shape and place and `--effects-*` for color and opacity.
+- **Do** let empty views say what will appear here.
+- **Do** set `--avatar-ring` and leave 7 to 9px below the avatar wherever a flame badge may appear.
 
 ### Don't:
-- **Don't** die Übersicht in gleich große Kennzahl-Kacheln aufteilen. Die zwei Plätze führen.
-- **Don't** Hexwerte ins CSS schreiben. Ausnahme sind die Startwerte in `tokens.css`, bevor das Skript läuft.
-- **Don't** Schatten auf Karten, Zeilen oder Knöpfe in der Seite legen. `--shadow-2` und `--shadow-3` gehören Schwebendem und Gezogenem.
-- **Don't** Zustände oder Quellen nur durch Farbe unterscheiden.
-- **Don't** `style`-Attribute, Inline-Skripte oder fremde Quellen einbauen; die CSP blockiert sie.
-- **Don't** Bausteine auf einer Seite nachbauen, die es in `ui.js` schon gibt.
-- **Don't** Verläufe als Schmuck einsetzen. Im Code zeichnen sie nur Funktionales wie die Reglerspur.
-- **Don't** mehr als eine `voll`-Aktion in dieselbe Gruppe setzen.
+- **Don't** split the overview into equally sized metric tiles. The two slots lead.
+- **Don't** write hex values into the CSS. The exceptions are the start values in `tokens.css` before the script runs, and lamp and eyes of the logo.
+- **Don't** put shadows on cards, rows or buttons in the page. `--shadow-2` and `--shadow-3` belong to what floats or is dragged.
+- **Don't** tell states or sources apart by color alone.
+- **Don't** use `style` attributes, inline scripts or outside sources; the CSP blocks them.
+- **Don't** rebuild components on a page that already exist in `ui.js`.
+- **Don't** use gradients as decoration. In the code they only draw functional things such as the slider track.
+- **Don't** put more than one `filled` action into the same group.
+- **Don't** write visible text into code or CSS. It belongs into `js/locales/de` and `js/locales/en`.
