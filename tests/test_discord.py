@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 
 import run
-import discord_alerts
+import alerts
 import discord_card as dc
 import miner_config as mc
 import health
@@ -164,10 +164,10 @@ dc.requests.post = post
 images.FOLDER.mkdir(parents=True, exist_ok=True)
 mc.write_json(str(images.INDEX), {"some_channel": {"url": PICTURE, "next": 0}, "evil": {"url": "http://10.0.0.1/x", "next": 0}})
 streamer.is_online, streamer.stream.title, streamer.stream.game, streamer.stream.viewers_count = True, "Hello", {"name": "Mistwood"}, 5
-appearance = {"language": "de"}
+appearance = {"language": "de", "name": "Geckos Miner"}
 run.state.miner = SimpleNamespace(streamers=[streamer])
 run.state.applier = SimpleNamespace(active={"appearance": appearance})
-discord_alerts.start(run)
+alerts.start(run)
 service = run.notifier("discord", {"enabled": True, "webhook_api": "https://d/SECRET?thread_id=1", "events": ["STREAMER_ONLINE"]})
 service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 (url, kw), = sent
@@ -185,19 +185,33 @@ two.send(place, Events.BET_GENERAL)
 assert len(sent) == 1 and "this" in words(sent[0][1]["json"]), "a card needs the line before, even if nobody wants that one"
 sent.clear()
 service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
+assert kw["json"]["username"] == "Geckos Miner" and kw["json"]["avatar_url"].endswith("/docs/images/logo.png")
 appearance["language"] = "auto"
 service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 assert "is live" in words(sent[-1][1]["json"])
 service.send(f"{streamer} is Offline!", Events.STREAMER_OFFLINE)  # not subscribed
-assert len(sent) == 2 and discord_alerts.lookup("evil")["avatar"] is None
+assert len(sent) == 2 and alerts.lookup("evil")["avatar"] is None
 sent.clear()
 status[:] = [400, 204]
 service.send(f"{streamer} is Online!", Events.STREAMER_ONLINE)
 assert len(sent) == 2 and sent[1][1]["json"]["content"] == f"{streamer} is Online!" and "flags" not in sent[1][1]["json"]
 status[:] = [404]
 try:
-    discord_alerts.send(service, f"{streamer} is Online!", Events.STREAMER_ONLINE)
+    alerts.discord(service, f"{streamer} is Online!", Events.STREAMER_ONLINE)
     raise AssertionError("a deleted webhook went unnoticed")
 except dc.requests.HTTPError:
     pass
 ok("sending: language of the panel, plain text if Discord refuses the card, a deleted webhook is an error")
+
+assert [dc.sender(n)["username"] for n in ("My Discord bot", "here", "Kumpel")] == [dc.NAME, dc.NAME, "Kumpel"]
+status[:] = [200]
+sent.clear()
+run.notifier("pushover", {"enabled": True, "userkey": "u", "token": "t", "priority": 0, "sound": "x", "events": ["BET_WIN"]}).send("Won", Events.BET_WIN)
+run.notifier("gotify", {"enabled": True, "endpoint": "https://g", "priority": 0, "events": ["BET_WIN"]}).send("Won", Events.BET_WIN)
+settings["appearance"]["name"] = "Geckos Miner"
+for name, values in mc.DEFAULTS["notifications"].items():
+    if name in ("discord", "pushover", "gotify"):
+        assert notify.send_test(name, {**values, "webhook_api": "https://d", "endpoint": "https://g"}, "de", "Geckos Miner") is None
+names = [kw.get("json", {}).get("username") or kw["data"]["title"] for _, kw in sent]
+assert names == ["Geckos Miner"] * 5, names
+ok("the name of the panel is the sender with Discord, Pushover and Gotify")

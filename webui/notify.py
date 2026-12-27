@@ -6,28 +6,26 @@ import requests
 import discord_card
 from messages import Message
 
-TITLE = "Twitch Channel Points Miner"
-
 
 def _post(url, **kwargs):
     return requests.post(url, timeout=10, **kwargs)
 
 
-def _telegram(v, text):
+def _telegram(v, text, title):
     return _post(f"https://api.telegram.org/bot{v['token']}/sendMessage", data={
         "chat_id": v["chat_id"], "text": text, "disable_notification": v["disable_notification"]})
 
 
-def _discord(v, text, event=None, lang="en"):
-    return discord_card.deliver(v["webhook_api"], discord_card.Cards().card(text, event, lang), text, timeout=10)
+def _discord(v, text, title, event=None, lang="en"):
+    return discord_card.deliver(v["webhook_api"], discord_card.Cards().card(text, event, lang), text, title, timeout=10)
 
 
-def _webhook(v, text):
+def _webhook(v, text, title):
     url = f"{v['endpoint']}?event_name=TEST&message={text}"
     return requests.request(v["method"], url, timeout=10)
 
 
-def _matrix(v, text):
+def _matrix(v, text, title):
     base = f"https://{v['homeserver']}/_matrix/client/r0"
     login = _post(f"{base}/login", json={
         "user": v["username"], "password": v["password"], "type": "m.login.password"})
@@ -38,16 +36,17 @@ def _matrix(v, text):
                  json={"body": text, "msgtype": "m.text"})
 
 
-def _pushover(v, text):
+def _pushover(v, text, title):
     return _post("https://api.pushover.net/1/messages.json", data={
-        "user": v["userkey"], "token": v["token"], "message": text, "title": TITLE,
+        "user": v["userkey"], "token": v["token"], "message": text, "title": title,
         "priority": v["priority"], "sound": v["sound"]})
 
 
-def _gotify(v, text):
-    return _post(v["endpoint"], data={"message": text, "priority": v["priority"]})
+def _gotify(v, text, title):
+    return _post(v["endpoint"], data={"message": text, "title": title, "priority": v["priority"]})
 
 
+# title: the name of the panel, for services that show a sender
 SENDERS = {"telegram": _telegram, "discord": _discord, "webhook": _webhook,
            "matrix": _matrix, "pushover": _pushover, "gotify": _gotify}
 
@@ -61,7 +60,7 @@ def send_alert(text, event, settings):
         # The cards of Discord are in the language of the panel, the other services get the line of the log
         extra = (event, settings["appearance"]["language"]) if name == "discord" else ()
         try:
-            good = SENDERS[name](values, text, *extra).ok
+            good = SENDERS[name](values, text, settings["appearance"]["name"], *extra).ok
         except (requests.RequestException, ValueError):
             good = False
         if not good:
@@ -69,10 +68,10 @@ def send_alert(text, event, settings):
     return failed
 
 
-def send_test(name, values, lang="en"):
+def send_test(name, values, lang="en", title=discord_card.NAME):
     """None if it worked, otherwise a Message for the panel (never with an address or token)."""
     try:
-        status = SENDERS[name](values, Message("test_message").say(lang)).status_code
+        status = SENDERS[name](values, Message("test_message").say(lang), title).status_code
     except requests.Timeout:
         return Message("service_slow")
     except (requests.RequestException, ValueError):

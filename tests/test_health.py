@@ -374,7 +374,7 @@ assert len(sent) == 2
 ok("a miner that is gone is reported by the panel, once, a stopped one is not")
 
 notify.send_alert = real_send
-notify.SENDERS = {n: lambda v, text, *extra, n=n: calls.append((n, *extra)) or SimpleNamespace(ok=n != "gotify") for n in notify.SENDERS}
+notify.SENDERS = {n: lambda v, text, title, *extra, n=n: calls.append((n, *extra)) or SimpleNamespace(ok=n != "gotify") for n in notify.SENDERS}
 for n in ("discord", "gotify", "telegram"):
     new["notifications"][n].update(enabled=True, events=["HEALTH_PROBLEM"])
 new["notifications"]["telegram"]["events"] = ["BET_WIN"]

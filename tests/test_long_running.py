@@ -814,7 +814,7 @@ def midnight():
 def matrix():
     panel, right = load_panel()
     mc, sent = panel.mc, []
-    panel.notify.send_test = lambda name, values, lang: sent.append((name, values)) or None
+    panel.notify.send_test = lambda name, values, *_: sent.append((name, values)) or None
     web = panel.app.test_client()
     web.post("/api/login", json={"password": right}, **HEAD)
     settings = mc.validate({"username": "me"})[0]

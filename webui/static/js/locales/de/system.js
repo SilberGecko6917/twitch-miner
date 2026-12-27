@@ -22,7 +22,7 @@ export default {
     title: 'Farbstil', expressive: { name: 'Expressiv', hint: 'Neben- und Zusatzfarbe weichen deutlich von der Hauptfarbe ab.' }, vibrant: { name: 'Lebhaft', hint: 'Alles bleibt kräftig und nah an deiner Farbe.' }, tonal: { name: 'Ruhig', hint: 'Gedämpfte Töne, wie man sie von Android kennt.' },
   },
   theme: { title: 'Hell und dunkel', name: 'Ansicht', hint: 'Gilt nur für dieses Gerät, ohne Speichern.', auto: 'Wie das Gerät', light: 'Hell', dark: 'Dunkel' },
-  name: { title: 'Name und Logo', label: 'Name', hint: 'Steht in der Navigation, auf der Anmeldeseite und im Browser-Tab.' },
+  name: { title: 'Name und Logo', label: 'Name', hint: 'Steht in der Navigation, auf der Anmeldeseite, im Browser-Tab und als Absender der Meldungen in Discord, Pushover und Gotify.' },
   logo: {
     label: 'Logo', hint: 'PNG, JPG, WebP oder SVG. Wird automatisch verkleinert.', pick: 'Bild wählen', failed: 'Dieses Bild lässt sich nicht lesen. Am besten klappen PNG und JPG.',
     colors: 'Farben aus dem Logo', fromLogo: 'Aus deinem Logo', color: 'Farbe {number} aus dem Logo', offer: 'Soll das Panel die Farbe des Logos annehmen?', accept: 'Übernehmen',

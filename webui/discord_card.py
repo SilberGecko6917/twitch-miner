@@ -2,7 +2,7 @@
 
 card() reads a line of the miner and builds the message from it, deliver() sends it. Lines it does not
 know become a plain card with the original text, so nothing gets lost. Both containers use this file:
-the miner for its alerts (discord_alerts.py), the panel for the test message and its own alerts (notify.py).
+the miner for its alerts (alerts.py), the panel for the test message and its own alerts (notify.py).
 """
 import re
 
@@ -11,7 +11,8 @@ import requests
 from messages import recognize
 
 NAME = "Twitch Miner"
-PICTURE = "https://i.imgur.com/X9fEkhT.png"
+# The logo as in webui/static/icon.svg. Discord loads it from the public repository
+PICTURE = "https://raw.githubusercontent.com/SilberGecko6917/twitch-miner/main/docs/images/logo.png"
 COMPONENTS_V2 = 1 << 15
 CONTAINER, SECTION, TEXT, THUMBNAIL, ROW, BUTTON, LINK = 17, 9, 10, 11, 1, 2, 5
 TWITCH, GREEN, RED, ORANGE, BLUE, GRAY = 0x9146FF, 0x3BA55D, 0xED4245, 0xF5A623, 0x45C1FF, 0x80848E
@@ -125,7 +126,7 @@ def build(title, lines=(), footer=(), color=TWITCH, picture=None, link=None):
         body = [{"type": SECTION, "components": body, "accessory": {"type": THUMBNAIL, "media": {"url": picture}}}]
     if link:
         body.append({"type": ROW, "components": [{"type": BUTTON, "style": LINK, "label": link[0], "url": link[1]}]})
-    return {"username": NAME, "avatar_url": PICTURE, "flags": COMPONENTS_V2, "allowed_mentions": {"parse": []},
+    return {"flags": COMPONENTS_V2, "allowed_mentions": {"parse": []},
             "components": [{"type": CONTAINER, "accent_color": color, "components": body}]}
 
 
@@ -287,10 +288,16 @@ class Cards:
         return False
 
 
-def deliver(url, message, original, timeout=20):
+def sender(name):
+    """Name and picture above the message. Discord refuses some names, then it is the usual one."""
+    refused = re.search("discord|clyde", name, re.I) or name.strip().lower() in ("everyone", "here")
+    return {"username": NAME if refused else name, "avatar_url": PICTURE}
+
+
+def deliver(url, message, original, name=NAME, timeout=20):
     """Sends a card. If Discord does not accept it, the original text goes out the old way."""
-    response = requests.post(url, params={"with_components": "true"}, json=message, timeout=timeout)
+    response = requests.post(url, params={"with_components": "true"}, json={**sender(name), **message}, timeout=timeout)
     if response.status_code == 400:
-        response = requests.post(url, json={"username": NAME, "avatar_url": PICTURE, "allowed_mentions": {"parse": []},
+        response = requests.post(url, json={**sender(name), "allowed_mentions": {"parse": []},
                                             "content": original[:2000]}, timeout=timeout)
     return response

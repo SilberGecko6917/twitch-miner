@@ -399,7 +399,7 @@ def notify_test(name):
     fields = {k: v for k, v in errors.items() if k.startswith(f"notifications.{name}.")}
     if fields:
         return refuse(422, "missing_input", fields)
-    problem = notify.send_test(name, settings["notifications"][name], language())
+    problem = notify.send_test(name, settings["notifications"][name], language(), settings["appearance"]["name"])
     return refuse(502, problem) if problem else jsonify(ok=True)
 
 

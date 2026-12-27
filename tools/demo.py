@@ -701,7 +701,7 @@ def main():
 
     import app as panel
     import notify
-    notify.send_test = lambda name, values, lang=None: None  # the demo sends nothing
+    notify.send_test = lambda *_: None  # the demo sends nothing
     notify.send_alert = lambda text, event, settings: []
     if args.light:
         prefer_light(panel)
