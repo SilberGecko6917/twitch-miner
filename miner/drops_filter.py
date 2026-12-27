@@ -6,7 +6,8 @@ The miner itself gives priority to every channel with any drop campaign. Here a 
 - belongs to the game the channel is streaming right now (or is valid everywhere, like "Special Events"),
 - asks for watch time (no campaigns where you have to buy or gift subscriptions),
 - has not been claimed yet and
-- can still lead somewhere. For this login Twitch mostly shows a progress of 0, even right before the end. So
+- can still lead somewhere. Campaigns and inventory mostly show a progress of 0 for this login, even right before
+  the end. Only the running session (see drops_status.py) names the real one, and only while watching. So
   the filter only gives up once the longest open requirement plus RESERVE minutes were watched and nothing has
   happened. Only where progress is visible and stands still, WITHOUT_PROGRESS minutes are enough.
   The counter survives restarts (runtime/drops_patience.json), otherwise an impossible campaign would hold the
@@ -66,6 +67,7 @@ _campaigns = {}         # channel -> campaigns within reach, as Twitch sends the
 _listed = {}            # channel -> ids of all campaigns it takes part in
 _answered = {}          # channel -> when Twitch last answered
 _inventory = {}         # drop -> minutes according to the inventory (drops_status.py)
+_session = {}           # drop -> minutes Twitch counts while it is being watched (drops_status.py)
 _query = 0              # which of the QUERIES Twitch accepts
 _warned = _saved = 0
 hunter = None           # set by drop_hunter.py: streamer -> may it have the slot?
@@ -104,6 +106,13 @@ def parse_time(text):
 def minutes(drop):
     """Known progress. 0 only means that Twitch does not tell."""
     return max((drop.get("self") or {}).get("currentMinutesWatched") or 0, _inventory.get(drop.get("id"), 0))
+
+
+def progress(drop):
+    """Progress for the panel and for "does it move at all?". None if Twitch names none, 0 is a real 0.
+    Whether a drop is still open does not depend on the session: a full drop keeps its slot until it is claimed."""
+    session = _session.get(drop.get("id"))
+    return max(minutes(drop), session) if session is not None else minutes(drop) or None
 
 
 def _obtainable(drop):
@@ -153,17 +162,17 @@ def _names(drops):
 def _stuck(campaign, drops, watched):
     """Counts the watched minutes. Returns the limit if it was reached without a result."""
     now, open_drops = time.time(), [d for d in drops if _obtainable(d)]
-    progress = sum(minutes(d) for d in drops)
-    entry = _patience.setdefault(campaign["id"], [progress, len(open_drops), 0, now])
+    total = sum(progress(d) or 0 for d in drops)
+    entry = _patience.setdefault(campaign["id"], [total, len(open_drops), 0, now])
     # Fewer minutes than before are no movement: after a restart only the inventory is still missing
-    if progress > entry[0] or len(open_drops) != entry[1]:
-        entry[:] = [max(progress, entry[0]), len(open_drops), 0, now]
+    if total > entry[0] or len(open_drops) != entry[1]:
+        entry[:] = [max(total, entry[0]), len(open_drops), 0, now]
     elif watched > 0:
         # The real time at most: two channels with the same campaign do not count twice. Channels that nobody
         # is watching do not touch this clock, otherwise the counter would get slower with each of them
         entry[2] += max(0, min(watched, (now - entry[3]) / 60))
         entry[3] = now
-    if any(minutes(d) for d in open_drops):
+    if any(progress(d) for d in open_drops):
         limit = WITHOUT_PROGRESS
     else:
         limit = max(d["requiredMinutesWatched"] for d in open_drops) + RESERVE
@@ -296,6 +305,12 @@ def set_progress(progress):
     with _lock:
         _inventory.clear()
         _inventory.update(progress)
+
+
+def set_session(drop, watched):
+    """Takes over what Twitch counts for the drop that is being watched right now."""
+    with _lock:
+        _session[drop] = watched
 
 
 def received(names):

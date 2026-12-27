@@ -73,7 +73,7 @@ export default {
     other: { name: 'Other', hint: 'Open stakes, redeemed rewards and points you earned yourself' },
   },
   reason: { spent: 'Spent', bet: 'Bet' },
-  drop: { progress: '{minutes} of {required} min', atLeast: 'at least {minutes} of {required} min' },
+  drop: { progress: '{minutes} of {required} min', about: 'about {minutes} of {required} min' },
   streak: {
     label: { one: 'Watch streak: {count} stream', other: 'Watch streak: {count} streams' },
     danger: '{streak}, at risk', until: '{streak}, at risk: only until {until}',

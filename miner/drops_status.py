@@ -7,7 +7,8 @@ Drops status: writes config/runtime/drops.json for the page "Drops" in the panel
   the drop hunter found for the games you chose. What the hunter does about each of them is in "hunt".
 - earned: received drops and completed rewards from the inventory. Completed only means that you watched long
   enough. You pick up the code on Twitch yourself, and Twitch does not tell whether you already did.
-Rewards and inventory are loaded every REFRESH seconds at most.
+Rewards and inventory are loaded every REFRESH seconds at most. How far a drop is that is being watched comes
+from its running session, the same number the page on Twitch shows. It is asked for before every write.
 New finds are reported once. If Twitch is down, the last status stays.
 
 Started in run.py.
@@ -36,6 +37,10 @@ CHANNEL = re.compile(r"(?<![\w/.:\-])/([a-z0-9_]{3,25})(?![\w/]|\.\w)", re.I)
 NOT_A_CHANNEL = {"drops", "directory", "downloads", "inventory", "settings", "turbo"}
 # "... in the following Categories: A, B, C" or "Participating categories include: A, B, C"
 CATEGORIES = re.compile(r"categor(?:y|ies)(?:\s+include)?\s*:\s*([^\n]+)", re.I)
+WARN = 6 * 3600  # seconds between two warnings that Twitch refuses the request for the session
+# What twitch.tv itself asks for the progress of the drop on the channel you are watching
+SESSION = {"operationName": "DropCurrentSessionContext", "extensions": {"persistedQuery": {
+    "version": 1, "sha256Hash": "4d06b702d25d652afb9ef835d2a550031f1cf762b193523a92166f40ea3d142b"}}}
 CLAIMED = 3600  # how long after claiming by the miner a new drop counts as already reported
 
 logger = logging.getLogger("TwitchChannelPointsMiner.drops_status")
@@ -163,6 +168,7 @@ class DropsStatus:
         self.known = {e["key"]: e["at"] for e in self.stock} if stock is not None else None
         self.hunter = None  # set by drop_hunter.py
         self.written = None
+        self.warned = 0
 
     def load_inventory(self, twitch):
         """Asks for the inventory. False if Twitch sends nothing usable."""
@@ -189,6 +195,21 @@ class DropsStatus:
         campaigns = ((response or {}).get("data") or {}).get("rewardCampaignsAvailableToUser")
         if campaigns is not None:
             self.offers = offers(campaigns)
+
+    def load_sessions(self, miner):
+        """Asks how far the drops are that are being watched right now. Without an answer the last number stays."""
+        watched = {s["name"] for s in self.run.state.data.get("slots", [])}
+        for s in list(miner.streamers):
+            if s.username not in watched or not drops_filter.running(s):
+                continue
+            response = miner.twitch.post_gql_request(
+                {**copy.deepcopy(SESSION), "variables": {"channelID": str(s.channel_id), "channelLogin": ""}}) or {}
+            session = ((response.get("data") or {}).get("currentUser") or {}).get("dropCurrentSession") or {}
+            if session.get("dropID") and session.get("currentMinutesWatched") is not None:
+                drops_filter.set_session(session["dropID"], session["currentMinutesWatched"])
+            elif response.get("errors") and time.time() - self.warned > WARN:
+                self.warned = time.time()
+                logger.warning(f"Drops status: Twitch refuses the request for the progress ({str(response['errors'])[:200]})")
 
     def completed(self):
         """Ids of the campaigns whose reward is earned."""
@@ -245,7 +266,7 @@ class DropsStatus:
                     rows.append({
                         "campaign": campaign["name"], "game": _game(campaign), "name": drop["name"],
                         "required": drop["requiredMinutesWatched"],
-                        "minutes": drops_filter.minutes(drop) or None,  # 0 would mean: Twitch does not tell
+                        "minutes": drops_filter.progress(drop),  # None: Twitch does not tell
                         "channel": s.username, "ends_at": _unix(drop["endAt"]),
                         "image": images.drop_image(drop_picture(drop)),
                     })
@@ -275,6 +296,7 @@ class DropsStatus:
                     after = time.time() + REFRESH
                     self.load_inventory(miner.twitch)
                     self.load_offers(miner.twitch)
+                self.load_sessions(miner)
                 self.write(miner)
             except Exception as error:
                 logger.error(f"Drops status: {error!r}")

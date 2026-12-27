@@ -114,11 +114,11 @@ let shift = 0, seen;
 export const now = () => { if (S.state.now && S.state.now !== seen) { seen = S.state.now; shift = seen - Date.now() / 1000; } return Date.now() / 1000 + shift; };
 /** Minutes the miner has been watching in this slot, keeps running between two states. */
 export const watchedMinutes = (slot) => (slot.minutes ?? 0) + Math.max(0, now() - S.state.now) / 60;
-/** How far a drop is: { minutes, share, text, estimated }. If Twitch does not tell, the minutes in this stream count as the minimum.
+/** How far a drop is: { minutes, share, text, estimated }. If Twitch does not tell, the minutes in this stream are a rough guess.
  *  null if even that says nothing any more: they are above the target and it still is not done. */
 export function dropProgress({ required, minutes }, slot) {
   const estimated = minutes == null, done = Math.floor(estimated ? slot ? watchedMinutes(slot) : Infinity : minutes);
-  return estimated && done >= required ? null : { minutes: done, estimated, share: Math.min(1, done / required), text: t(estimated ? 'common.drop.atLeast' : 'common.drop.progress', { minutes: done, required }) };
+  return estimated && done >= required ? null : { minutes: done, estimated, share: Math.min(1, done / required), text: t(estimated ? 'common.drop.about' : 'common.drop.progress', { minutes: done, required }) };
 }
 
 /** Makes a channel a favourite and opens its own settings. */

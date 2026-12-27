@@ -4,7 +4,7 @@ export default {
   slot: {
     noTitle: 'No title', watched: '{time} watched', bonusBar: 'Time until the next bonus', dropBar: 'Progress of the drop',
     bonusFirst: 'First bonus soon', bonusEvery: 'Bonus every 15 min', bonusDue: 'Bonus is due', bonusMinutes: 'Bonus in {count} min', bonusSeconds: 'Bonus in {count} s',
-    dropHidden: 'Twitch does not show the progress', dropNeeds: '{count} min needed', dropEstimated: 'Twitch does not show the exact progress. Estimated from the time in this stream.',
+    dropHidden: 'Twitch does not show the progress', dropNeeds: '{count} min needed', dropEstimated: 'Twitch does not show the exact progress. Rough guess from the time in this stream.',
   },
   reason: {
     streak: { name: 'Streak open', why: 'Watching because a streak bonus is still open here' }, drops: { name: 'Drop running', why: 'Watching because a drop campaign is running here' },
