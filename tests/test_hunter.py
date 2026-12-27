@@ -1,0 +1,374 @@
+"""Offline test: the drop hunter. A small invented Twitch with channels, categories and rewards."""
+import logging
+import time
+from types import SimpleNamespace
+
+import run
+import drop_hunter
+import drops_filter as df
+import drops_status
+import hls_playback
+import images
+import miner_config as mc
+import slots
+from ledger import Ledger
+from TwitchChannelPointsMiner.classes.Chat import ChatPresence
+from TwitchChannelPointsMiner.classes.Settings import Priority, Settings
+from TwitchChannelPointsMiner.classes.Twitch import Twitch
+from TwitchChannelPointsMiner.classes.entities.Streamer import Streamer, StreamerSettings
+from TwitchChannelPointsMiner.logger import LoggerSettings
+
+Settings.logger, Settings.enable_analytics = LoggerSettings(), False
+CLOCK = [time.time()]
+clock = SimpleNamespace(time=lambda: CLOCK[0], sleep=lambda s: None)
+for module in (df, drops_status, drop_hunter, slots, hls_playback, run):
+    module.time = clock
+images.drop_image = lambda url: None
+messages = []
+
+
+class Catcher(logging.Handler):
+    def emit(self, record):
+        messages.append((record.levelname, record.getMessage()))
+
+
+logging.getLogger().addHandler(Catcher())
+logging.getLogger().setLevel(logging.INFO)
+logging.lastResort = None
+FUTURE = "2099-01-01T00:00:00Z"
+
+
+def ok(text):
+    print("OK", text)
+
+
+# --- The invented Twitch --------------------------------------------------
+class World:
+    def __init__(self):
+        # channel -> {game, language, viewers, campaigns}; not in here: offline
+        self.live, self.asked, self.campaigns, self.rewards, self.completed = {}, [], {}, [], []
+        self.games, self.down = {"Chess", "Sims", "Mistwood", "Chain Reactor", "Dr. Mario"}, False
+
+    def reward(self, key, minutes=20, categories=(), channels=(), game=None, **more):
+        where = " or ".join(f"/{c}" for c in channels) if channels else "a participating channel"
+        text = f"Watch {minutes} minutes on {where}" + (f" in the following Categories: {', '.join(categories)}" if categories else "")
+        return {"id": key, "name": f"Campaign {key}", "startsAt": "2020-01-01T00:00:00Z", "endsAt": FUTURE, "summary": text, "game": game and {"displayName": game},
+                "unlockRequirements": {"subsGoal": 0, "minuteWatchedGoal": minutes}, "rewards": [{"id": f"i-{key}", "name": f"Prize {key}"}], **more}
+
+    def campaign(self, key):
+        c = self.campaigns[key]
+        return {"id": key, "name": f"Campaign {key}", "game": {"id": c["game"], "displayName": c["game"]}, "timeBasedDrops": [
+            {"id": f"d-{key}-{m}", "name": f"Drop {key} {m}", "startAt": "2020-01-01T00:00:00Z", "endAt": FUTURE, "requiredMinutesWatched": m,
+             "requiredSubs": c.get("subs", 0), "self": {"currentMinutesWatched": 0, "isClaimed": False, "hasPreconditionsMet": True}} for m in c["minutes"]]}
+
+    def post(self, data):
+        kind, v = data["operationName"], data.get("variables") or {}
+        name = v.get("login") or v.get("channel") or v.get("channelLogin")
+        self.asked.append((kind, name or v.get("n")))
+        channel = self.live.get(name)
+        if self.down:
+            return {}
+        if kind == "GetIDFromLogin":
+            return {"data": {"user": {"id": f"id-{name}"}}}
+        if kind == "ChannelPointsContext":
+            return {"data": {"community": {"channel": {"self": {"communityPoints": {"balance": 500, "activeMultipliers": [], "availableClaim": None}}}}}}
+        if kind == "VideoPlayerStreamInfoOverlayChannel":
+            game = channel and {"id": channel["game"], "name": channel["game"], "displayName": channel["game"]}
+            return {"data": {"user": {"stream": channel and {"id": f"s-{name}", "tags": [], "viewersCount": channel["viewers"]},
+                                      "broadcastSettings": {"title": "T", "game": game}}}}
+        if kind == "DropsFilter":
+            return {"data": {"channel": {"viewerDropCampaigns": [self.campaign(c) for c in (channel or {}).get("campaigns", []) if c in self.campaigns]}}}
+        if kind == "Inventory":
+            return {"data": {"currentUser": {"inventory": {"gameEventDrops": [], "completedRewardCampaigns": [r for r in self.rewards if r["id"] in self.completed]}}}}
+        if kind == "ViewerDropsDashboard":
+            return {"data": {"currentUser": {}, "rewardCampaignsAvailableToUser": self.rewards}}
+        if kind == "DropHunter":
+            if v["n"] not in self.games:
+                return {"data": {"game": None}}
+            found = sorted(((n, c) for n, c in self.live.items() if c["game"] == v["n"]), key=lambda x: -x[1]["viewers"])
+            return {"data": {"game": {"id": v["n"], "slug": "x", "displayName": v["n"], "streams": {"edges": [{"node": {"viewersCount": c["viewers"], "broadcaster": {
+                "login": n, "broadcastSettings": {"language": c.get("language", "FR")}, "channel": {"viewerDropCampaigns": [
+                    {"id": i, "name": i, "timeBasedDrops": [{"requiredMinutesWatched": m, "requiredSubs": self.campaigns.get(i, {}).get("subs", 0)} for m in self.campaigns.get(i, {}).get("minutes", [30])]}
+                    for i in c.get("campaigns", [])]}}}} for n, c in found]}}}}
+        raise AssertionError(kind)
+
+
+Twitch.post_gql_request = lambda self, data: world.post(data)
+Twitch.get_spade_url = lambda self, s: setattr(s.stream, "spade_url", "https://spade")
+slots._watch = lambda self, s: s.username not in refused
+
+
+class Login:
+    def get_user_id(self):
+        return "99"
+
+    def get_auth_token(self):
+        return "x"
+
+
+def followed(name, game="Chess", online=True):
+    values = StreamerSettings()
+    values.default()
+    values.chat = ChatPresence.NEVER
+    s = Streamer(name, settings=values)
+    s.channel_id, s.is_online, s.online_at, s.channel_points = f"id-{name}", online, 1, 100
+    s.stream.game, s.stream.broadcast_id = {"id": game, "name": game, "displayName": game}, f"s-{name}"
+    s.stream.watch_streak_missing, s.stream.viewers_count = False, 5
+    return s
+
+
+def scene(streamers=(), rules=("STREAK", "DROPS", "ORDER"), keep=False, **hunt):
+    """A miner with these followed channels, and everything else from scratch."""
+    global miner, status, hunter, refused
+    settings, errors = mc.validate({"username": "me", "priority": list(rules), "hunt": hunt, "streamers": [{"username": s.username} for s in streamers]})
+    assert not errors, errors
+    if not keep:
+        for path in (drop_hunter.FILE, run.RUNTIME / "drops.json"):
+            path.unlink(missing_ok=True)
+    df._campaigns.clear(), df._answered.clear(), df._listed.clear(), df._with_drops.clear(), df._patience.clear(), hls_playback._trouble.clear()
+    slots._entries.clear(), slots._watched.clear(), messages.clear()
+    refused, twitch = set(), Twitch("me", "UA")
+    twitch.twitch_login = Login()
+    miner = SimpleNamespace(streamers=list(streamers), original_streamers=[100] * len(streamers), priority=[Priority[r] for r in rules],
+                            twitch=twitch, running=True, ws_pool=None, username="me")
+    run.state.miner, run.state.applier = miner, SimpleNamespace(active=settings)
+    slots.connect(miner)
+    status = drops_status.DropsStatus(run)
+    status.load_offers(twitch)
+    hunter = run.state.hunter = drop_hunter.DropHunter(run, status)
+    run.release_guest = hunter.release
+
+
+def change(**hunt):
+    run.state.applier.active["hunt"].update(hunt)
+
+
+def play(minutes, each=None):
+    """What miner, hunter and Twitch do within these minutes. Returns {channel: minutes watched}."""
+    seen, hls = {}, hls_playback.HLSPlayback(miner.twitch)
+    for _ in range(int(minutes * 4)):  # 15 seconds
+        CLOCK[0] += 15
+        chosen = slots.selection(miner.streamers, miner.priority)
+        for i in chosen:
+            s = miner.streamers[i]
+            assert s.is_online and (not s.guest or chosen[i] == "drops"), chosen
+            if hls.watch(s):
+                s.stream.minute_watched += .25
+                seen[s.username] = seen.get(s.username, 0) + .25
+            elif s.username in refused:
+                hls_playback._trouble[s.username] = {"stream": s.stream.broadcast_id, "since": 0, "last": 0, "until": CLOCK[0] + 900}
+        run.state.write()
+        hunter.tick(miner)
+        assert sum(1 for s in miner.streamers if s.guest) <= 1 and len(miner.streamers) == len(miner.original_streamers)
+        if each:
+            each(seen)
+    return seen
+
+
+def settled(minutes):
+    """Like play, but leaves out the moment until a change has got through."""
+    play(.5)
+    return play(minutes)
+
+
+def hunt(key):
+    status.write(miner)
+    return next(a["hunt"] for a in mc.read_json(str(status.file))["available"] if a["id"] == key)
+
+
+# --- A reward none of my channels offers ----------------------------------
+world = World()
+world.rewards = [world.reward("ball", 20, categories=["Chess", "Sims"])]
+world.live = {"big_fr": {"game": "Chess", "viewers": 9000}, "small_de": {"game": "Sims", "viewers": 10, "language": "DE"},
+              "mid_en": {"game": "Chess", "viewers": 500, "language": "EN"}, "lists_it": {"game": "Chess", "viewers": 3, "campaigns": ["ball"]},
+              "elsewhere": {"game": "Mistwood", "viewers": 99999, "language": "DE"}}
+mine = [followed("mine1", "Mistwood"), followed("mine2", "Mistwood")]
+scene(mine)
+seen = play(5)
+assert set(seen) == {"lists_it", "mine1", "mine2"} and seen["lists_it"] >= 4 and seen["mine1"] == 5, seen
+s = next(x for x in slots.slots() if x["name"] == "lists_it")
+assert s["guest"] is True and s["reason"] == "drops" and s["drop"] == {"campaign": "Campaign ball", "name": "Prize ball", "required": 20, "minutes": int(hunter.hunt("ball")["minutes"])}, s
+h = hunt("ball")
+assert h == {"state": "watching", "channel": "lists_it", "minutes": h["minutes"], "until": None} and 3 <= h["minutes"] <= 5, h
+state = mc.read_json(str(run.STATE))
+assert [r["name"] for r in state["streamers"]] == ["mine1", "mine2"], "a guest is not in the channel list"
+guest = next(s for s in miner.streamers if s.guest)
+assert guest.irc_chat is None and not guest.settings.make_predictions and not guest.settings.follow_raid and guest.settings.chat == ChatPresence.NEVER
+assert [m for m in messages if "watching lists_it for Prize ball (Campaign ball)" in m[1]] and not [m for m in messages if "Online" in m[1]]
+ok("finds a participating channel, prefers one that lists the campaign, watches it as a guest in the slot of the rule DROPS")
+
+del world.live["lists_it"]
+seen = play(8)
+assert seen.get("small_de", 0) >= 4, seen
+assert any("lists_it is offline" in m[1] for m in messages)
+world.live["small_de"]["game"] = "Mistwood"
+seen = play(8)
+assert seen.get("mid_en", 0) >= 3 and hunt("ball")["minutes"] > 10, (seen, hunt("ball"))
+ok("offline or another game: moves on, German before English before the rest, the minutes add up")
+
+refused.add("mid_en")
+seen = play(8)
+assert seen.get("big_fr", 0) >= 3 and "mid_en" not in {s["name"] for s in slots.slots()}, seen
+ok("playback refused: moves on")
+
+world.completed.append("ball")
+play(20)
+assert hunter.target is None and "ball" not in hunter.hunts and not any(s.is_online for s in miner.streamers if s.guest)
+status.write(miner)
+assert mc.read_json(str(status.file))["available"] == [] and {s["name"] for s in slots.slots()} == {"mine1", "mine2"}
+ok("completed: looked up in the inventory, the slot goes back to my channels")
+
+# --- Points of guests -----------------------------------------------------
+guest = hunter.known["big_fr"]
+guest.update_history("WATCH", 10), guest.update_history("CLAIM", 50)
+run.state.set(started=CLOCK[0])
+book = Ledger(run.CONFIG / "points")
+book.update(mc.read_json(str(run.STATE)), "Europe/Berlin")
+rows = book.rows(None)[0]
+assert rows["big_fr"] == {"watch": [10, 1], "claim": [50, 1]} and book.now["guests"] == ["big_fr"], rows
+new = followed("big_fr", online=False)
+new.channel_points = 560
+old = run.release_guest("big_fr")
+new.history = old.history
+with run.state.lock:
+    miner.streamers.append(new), miner.original_streamers.append(500)
+new.update_history("WATCH", 10)
+new.channel_points = 570
+run.state.write()
+book.update(mc.read_json(str(run.STATE)), "Europe/Berlin")
+assert book.rows(None)[0]["big_fr"] == {"watch": [20, 2], "claim": [50, 1]} and book.now["guests"] == []
+ok("guest points are booked and marked, following the channel later does not count anything twice")
+
+# --- Not a word about it: three channels, then a break --------------------
+world = World()
+world.rewards = [world.reward("ghost", 20, categories=["Chess"])]
+world.live = {f"c{i}": {"game": "Chess", "viewers": 100 - i} for i in range(9)}
+scene()
+order = []
+play(125, lambda seen: order.extend(n for n in seen if n not in order))
+assert order == ["c0", "c1", "c2"] and hunter.target is None, order
+h = hunt("ghost")
+assert h["state"] == "paused" and abs(h["until"] - CLOCK[0] - 12 * 3600) < 40 * 60, h
+assert sum("trying another channel" in m[1] for m in messages) == 2 and sum("did not work out, pausing for 12 hours" in m[1] for m in messages) == 1
+assert not play(60)
+CLOCK[0] += 12 * 3600
+seen = play(5)
+assert len(seen) == 1 and hunt("ghost")["state"] == "watching", seen
+ok("not completed after the minutes plus 10: two more channels, then a pause of 12 hours, then again")
+assert sum(1 for k, _ in world.asked if k == "DropHunter") < 60, "one search every 5 minutes at most"
+
+# --- Restart --------------------------------------------------------------
+before, where = hunt("ghost")["minutes"], next(iter(seen))
+world.live["bigger"] = {"game": "Chess", "viewers": 10**6, "language": "DE", "campaigns": ["ghost"]}
+scene(keep=True)
+seen = play(3)
+assert set(seen) == {where} and hunt("ghost")["minutes"] >= before + 2, (seen, where)
+ok("after a restart it goes on with the same channel and the same minutes")
+
+# --- Order of precedence --------------------------------------------------
+world = World()
+world.rewards = [world.reward("ball", 20, categories=["Chess"])]
+world.live = {"stranger": {"game": "Chess", "viewers": 9000, "language": "DE"}, "dropper": {"game": "Sims", "viewers": 1, "campaigns": ["k"]}}
+world.campaigns = {"k": {"game": "Sims", "minutes": [60]}}
+mine = [followed("a", "Mistwood"), followed("dropper", "Sims")]
+scene(mine)
+mine[1].stream._Stream__last_update = 0
+miner.twitch.update_stream(mine[1], force=True)
+seen = play(3)
+assert "stranger" not in seen and seen["dropper"] > 2 and hunt("ball")["state"] == "waiting", (seen, hunt("ball"))
+ok("a followed channel with a drop goes first")
+for s in mine:
+    s.stream.campaigns_ids, s.stream.watch_streak_missing = [], True
+df._campaigns.clear(), df._with_drops.clear()
+seen = play(3)
+assert set(seen) == {"a", "dropper"} and hunt("ball")["state"] == "waiting", seen
+mine[0].stream.watch_streak_missing = False
+mine[1].stream.minute_watched = 0
+seen = play(3)
+assert seen.get("stranger", 0) >= 2 and seen["dropper"] >= 2, seen
+ok("pending streaks are never pushed aside, one free slot is enough")
+scene(mine, rules=("DROPS", "STREAK", "ORDER"))
+for s in mine:
+    s.stream.watch_streak_missing, s.stream.minute_watched = True, 0
+assert set(play(3)) == {"a", "dropper"}, "not even if DROPS comes before STREAK"
+scene(mine, rules=("ORDER", "DROPS"))
+assert "stranger" not in play(3) and hunt("ball")["state"] == "waiting"
+scene(mine, rules=("ORDER",))
+assert "stranger" not in play(3) and hunt("ball")["state"] == "off"
+ok("the order of the rules decides, without the rule DROPS there is no hunt")
+
+own = followed("own_chess", "Chess")
+scene([followed("a", "Mistwood"), followed("b", "Mistwood"), own])
+seen = play(4)
+assert seen.get("own_chess", 0) >= 3 and "stranger" not in seen and hunt("ball")["channel"] == "own_chess", seen
+assert not next(x for x in slots.slots() if x["name"] == "own_chess")["guest"]
+ok("a followed channel in the right category is taken before a stranger")
+
+# --- Rewards bound to a channel -------------------------------------------
+world = World()
+world.rewards = [world.reward("bound", 15, channels=["Star_One", "star_two"], game="Sims")]
+world.live = {"star_one": {"game": "Chess", "viewers": 5}, "somebody": {"game": "Sims", "viewers": 9000}}
+scene([followed("a", "Mistwood")])
+assert set(play(6)) == {"a"} and hunt("bound")["state"] == "waiting"
+world.live["star_two"] = {"game": "Sims", "viewers": 5}
+seen = play(8)
+assert seen.get("star_two", 0) >= 2 and "somebody" not in seen and "star_one" not in seen, seen
+ok("a reward bound to a channel is only hunted there, once it is live with the right game")
+
+# --- Settings -------------------------------------------------------------
+change(skip=["bound"])
+assert set(settled(2)) == {"a"} and hunt("bound")["state"] == "skipped" and hunter.target is None
+change(skip=[])
+assert play(8).get("star_two")
+change(enabled=False)
+assert set(settled(2)) == {"a"} and hunt("bound")["state"] == "off"
+change(enabled=True)
+run.state.applier.active["blacklist"] = ["star_two"]
+assert set(settled(8)) == {"a"}
+ok("skipping, switching off and ignored channels take effect right away")
+world.rewards = [world.reward("riddle", 45), world.reward("typo", 20, categories=["Chezz"]), world.reward("list", 20, categories=["Atlantis", "Dr. Mario and Sims"])]
+scene([followed("a", "Mistwood")])
+seen = play(4)
+assert hunt("riddle")["state"] == "impossible" and hunt("typo")["state"] == "searching" and hunt("list")["state"] == "watching" and seen.get("star_two") or seen.get("somebody"), (seen, hunt("list"))
+ok("says what it cannot do, and copes with lists written by people")
+
+# --- Campaigns of chosen games --------------------------------------------
+world = World()
+world.campaigns = {"g1": {"game": "Sims", "minutes": [30, 60]}, "other": {"game": "Chess", "minutes": [30]}, "paid": {"game": "Sims", "minutes": [30], "subs": 1}}
+world.live = {"sim1": {"game": "Sims", "viewers": 50, "campaigns": ["other", "g1", "paid"]}, "sim2": {"game": "Sims", "viewers": 5, "campaigns": ["g1"]}, "chess": {"game": "Chess", "viewers": 5, "campaigns": ["other"]}}
+scene([followed("a", "Mistwood")], games=["sims", "Atlantis", "Dr. Mario"])
+world.games.add("sims")
+for c in world.live.values():
+    c["game"] = "sims" if c["game"] == "Sims" else c["game"]
+for c in world.campaigns.values():
+    c["game"] = "sims" if c["game"] == "Sims" else c["game"]
+seen = play(4)
+status.write(miner)
+data = mc.read_json(str(status.file))
+assert seen.get("sim1", 0) >= 2, (seen, messages)
+row, = data["available"]
+assert row == {**row, "id": "g1", "kind": "campaign", "campaign": "Campaign g1", "reward": "Drop g1 30", "required": 30, "categories": ["sims"], "channels": []}, row
+assert row["hunt"]["state"] == "watching" and row["ends_at"] == 4070908800
+assert data["games"] == [{"name": "sims", "state": "open"}, {"name": "Atlantis", "state": "not_found"}, {"name": "Dr. Mario", "state": "nothing"}], data["games"]
+play(60)
+world.live["sim1"]["campaigns"] = world.live["sim2"]["campaigns"] = ["paid"]  # complete: Twitch no longer lists it
+play(6)
+assert hunter.target is None and "g1" in hunter.done
+ok("campaigns of chosen games are found and watched until they are complete, foreign and paid ones are left alone")
+
+# --- Trouble --------------------------------------------------------------
+world = World()
+world.rewards = [world.reward("ball", 20, categories=["Chess"])]
+world.live = {"stranger": {"game": "Chess", "viewers": 9000}}
+scene()
+play(10)
+world.down = True
+seen = play(25)
+assert seen.get("stranger", 0) > 20 and hunter.target is not None and hunter.hunts["ball"]["tries"] == 0, "no answer is not a failure"
+assert sum(1 for k, _ in world.asked[-200:] if k == "Inventory") < 15
+world.down = False
+world.completed.append("ball")
+play(5)
+assert hunter.target is None and "ball" not in hunter.hunts
+ok("an outage at Twitch changes nothing, the reward is looked up again later")
+print("ALL OK")

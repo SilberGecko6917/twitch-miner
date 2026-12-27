@@ -1,269 +1,226 @@
-// System: Aussehen mit Material You, Konto, Sicherung, Protokolldateien, Statistik. Dazu der Listen-Detail-Aufbau, den auch „Meldungen“ benutzt.
-import { h, svg, api, nf, get, put, clone, same, wenn, dauer, stempel, download } from '../dom.js';
-import { S, geaendert, speichern, aktualisieren, ort } from '../zustand.js';
-import { icon, knopf, iconknopf, gruppe, schalter, abschnitt, liste, zeile, hinweis, etikett, frage, formular, passwortfeld, blatt, meldung } from '../ui.js';
-import { feld, lebendig } from '../felder.js';
-import { form, formflaeche } from '../formen.js';
-import { faerben, schema, speicher, farbenAusBild } from '../farbe.js';
-import { T, options, SWITCH_FIELDS } from '../texte.js';
+// System: appearance with Material You, account, backup, log files, statistics.
+import { h, svg, api, get, put, clone, same, patch, download } from '../dom.js';
+import { t, num, duration, dateTime, dayKey, LANGUAGES } from '../i18n.js';
+import { S, emit, changed, save, refresh } from '../store.js';
+import { field, track } from '../fields.js';
+import { SWITCHES, options, colorName, eventGroups, eventName, levelName } from '../labels.js';
+import { icon, button, segmented, toggle, section, list, row, notice, ask, formDialog, passwordField, sheet, toast } from '../ui.js';
+import { shapePath, iconShape } from '../shapes.js';
+import { logo } from '../logo.js';
+import { listDetail } from '../navigation.js';
+import { applyColors, scheme, colorsFromImage } from '../color.js';
+import { pref } from '../prefs.js';
 
-// --- Listen-Detail-Aufbau ----------------------------------------------------
-const breit = () => (document.getElementById('seite')?.clientWidth ?? 0) >= 840; // wie in seite-system.css
-const listeY = {};
-let aktuell, ausListe = false;
-/**
- * Bereiche links, der gewählte rechts. Auf schmalen Bildschirmen erst die Liste, dann der Bereich mit Zurück-Knopf.
- * eintraege: [{ key, titel, text, icon, lebt(zeile) }], offen: gewählter Bereich aus der Adresse oder '', bauen(key) → Elemente,
- * oben: steht über beidem, solange kein Bereich offen ist.
- */
-export function bereiche(seite, eintraege, offen, bauen, { oben } = {}) {
-  if (!eintraege.some((e) => e.key === offen)) offen = '';
-  const hier = offen || eintraege[0].key, wahl = eintraege.find((e) => e.key === hier), falsch = (key) => Object.keys(S.errors).some((p) => ort(p).join() === `${seite},${key}`);
-  if (aktuell?.seite === seite && aktuell.offen === offen && !aktuell.el.isConnected && !(falsch(hier) && (offen || breit()))) { // Nach dem Speichern mit Fehlern dorthin, wo der erste steht
-    const ziel = eintraege.find((e) => falsch(e.key)); if (ziel) location.replace(`#${seite}/${ziel.key}`);
-  }
-  const zeilen = eintraege.map((e) => {
-    const marke = h('span', { class: 'marken' }), z = zeile(e.titel, e.text, { href: `#${seite}/${e.key}`, onclick: () => { ausListe = !breit(); }, vorn: formflaeche('keks9', icon(e.icon, { voll: true })), hinten: [marke, icon('chevron_right', { klasse: 'weiter' })], klasse: e.key === hier ? 'hier' : '' });
-    if (e.key === hier && (offen || breit())) z.setAttribute('aria-current', 'true');
-    return lebendig(z, () => { wenn(marke, falsch(e.key), () => (falsch(e.key) ? etikett('Prüfen', 'fehler') : [])); e.lebt?.(z); });
-  });
-  const zurueck = iconknopf('arrow_back', 'Zurück zur Liste', { klasse: 'zurueck', onclick: () => { if (ausListe) { ausListe = false; history.back(); } else location.replace(`#${seite}`); } });
-  const kopf = h('h2', { tabIndex: -1 }, wahl.titel), wechsel = aktuell?.el.isConnected && aktuell.seite === seite && aktuell.offen !== offen;
-  const el = h('div', { class: `bereiche ${offen ? 'offen' : ''}` }, oben && h('div', { class: 'bereiche-oben' }, oben), liste(zeilen, { klasse: 'bereiche-liste', role: 'navigation', 'aria-label': 'Bereiche' }),
-    h('div', { class: `bereich ${wechsel ? 'wechselt' : ''}` }, h('div', { class: 'bereich-kopf' }, zurueck, kopf), h('div', { class: 'bereich-inhalt' }, bauen(hier))));
-  if (wechsel) {
-    const vorher = aktuell.offen; if (!vorher) listeY[seite] = scrollY;
-    requestAnimationFrame(() => { // nach dem Seitenaufbau in app.js, aber noch vor dem Zeichnen
-      scrollTo(0, offen || breit() ? 0 : listeY[seite] ?? 0);
-      (breit() ? zeilen[eintraege.indexOf(wahl)] : offen ? kopf : zeilen[eintraege.findIndex((e) => e.key === vorher)])?.focus({ preventScroll: true });
-    });
-  }
-  aktuell = { el, seite, offen };
+// --- Appearance: Material You ----------------------------------------------------
+/** [name in system.paletteColor, color, shape] */
+const PALETTE = [
+  ['violet', '#9146ff', 'cookie9'], ['indigo', '#4a5cf0', 'clover4'], ['blue', '#1587e0', 'cookie6'], ['teal', '#00a3a6', 'sunny'], ['green', '#1f9d57', 'cookie4'],
+  ['lime', '#86b817', 'cookie12'], ['yellow', '#eab308', 'flower'], ['orange', '#f2701d', 'cookie7'], ['red', '#e23b3b', 'clover8'], ['pink', '#e6428f', 'cookie9'],
+];
+const VARIANTS = ['expressive', 'vibrant', 'tonal'];
+const NO_COLOR = '#4285f4'; // Google's substitute for images without a strong color
+const logoColors = new Map(); // image → suggestions, so that they are not worked out again every time
+let count = 0;
+
+function choose(change) {
+  Object.assign(S.draft.appearance, change);
+  for (const k of Object.keys(change)) delete S.errors[`appearance.${k}`];
+  applyColors(S.draft.appearance); changed();
+}
+/** A color to choose: the color itself on top, below it the secondary and tertiary color that come from it. */
+function swatch(name, hex, shape) {
+  const id = `swatch${++count}`, piece = (cls, x, y, width) => svg('rect', { class: cls, x, y, width, height: 50 });
+  const el = h('button', { type: 'button', role: 'radio', class: 'sys-swatch', title: name, 'aria-label': name, onclick: () => choose({ color: hex }) },
+    svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, svg('clipPath', { id }, svg('path', { d: shapePath(shape) })), svg('g', { 'clip-path': `url(#${id})` }, piece('c1', 0, 0, 100), piece('c2', 0, 50, 50), piece('c3', 50, 50, 50))), h('span', { class: 'sys-check' }, icon('check')));
+  el.hex = hex; el.style.setProperty('--c1', hex);
+  el.paint = (variant) => { const colors = scheme({ color: hex, variant }, true); el.style.setProperty('--c2', colors['--md-secondary']); el.style.setProperty('--c3', colors['--md-tertiary']); };
   return el;
 }
-/** Ereignisse nach Themen, für Meldungen und die Farben der Konsole. */
-export const ereignisgruppen = () => {
-  const rest = [...S.meta.events], nimm = (re) => rest.filter((e) => re.test(e)).map((e) => rest.splice(rest.indexOf(e), 1)[0]);
-  return [['Drops', 'redeem', 'drops', nimm(/^DROP/)], ['Wetten', 'casino', 'bets', nimm(/^BET/)], ['Punkte', 'toll', 'claim', nimm(/^GAIN|CLAIM$|RAID/)], ['Kanäle', 'live_tv', 'live', nimm(/^STREAMER/)], ['Sonstiges', 'chat', 'other', rest]].filter((g) => g[3].length);
-};
-
-// --- Aussehen: Material You ----------------------------------------------------
-const PALETTE = [['Violett', '#9146ff'], ['Indigo', '#4a5cf0'], ['Blau', '#1587e0'], ['Türkis', '#00a3a6'], ['Grün', '#1f9d57'], ['Limette', '#86b817'], ['Gelb', '#eab308'], ['Orange', '#f2701d'], ['Rot', '#e23b3b'], ['Pink', '#e6428f']];
-const GESTALT = ['keks9', 'klee4', 'keks6', 'sonne', 'keks4', 'keks12', 'blume', 'keks7', 'klee8', 'keks9'];
-const STILE = { expressive: ['Expressiv', 'Neben- und Zusatzfarbe weichen deutlich von der Hauptfarbe ab.'], vibrant: ['Lebhaft', 'Alles bleibt kräftig und nah an deiner Farbe.'], tonal: ['Ruhig', 'Gedämpfte Töne, wie man sie von Android kennt.'] };
-const logoVon = (look) => look.logo || '/static/icon.svg';
-const logoFarben = new Map(); // Bild → Vorschläge, damit nicht jedes Öffnen neu rechnet
-let nr = 0;
-
-function waehle(aenderung) {
-  Object.assign(S.draft.appearance, aenderung);
-  for (const k of Object.keys(aenderung)) delete S.errors[`appearance.${k}`];
-  faerben(S.draft.appearance); geaendert();
-}
-/** Eine wählbare Farbe: oben die Farbe selbst, unten die Neben- und Zusatzfarbe, die daraus entstehen. */
-function tupfer(name, hex, gestalt) {
-  const id = `tupfer${++nr}`, teil = (klasse, x, y, width) => svg('rect', { class: klasse, x, y, width, height: 50 });
-  const el = h('button', { type: 'button', role: 'radio', class: 'tupfer', title: name, 'aria-label': name, onclick: () => waehle({ color: hex }) },
-    svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, svg('clipPath', { id }, svg('path', { d: form(gestalt) })), svg('g', { 'clip-path': `url(#${id})` }, teil('t1', 0, 0, 100), teil('t2', 0, 50, 50), teil('t3', 50, 50, 50))), h('span', { class: 'haken' }, icon('check')));
-  el.hex = hex; el.style.setProperty('--t1', hex);
-  el.malen = (variant) => { const f = schema({ color: hex, variant }, true); el.style.setProperty('--t2', f['--md-secondary']); el.style.setProperty('--t3', f['--md-tertiary']); };
-  return el;
-}
-function farbwahl() {
-  const look = () => S.draft.appearance, eigen = h('input', { type: 'color', 'aria-label': 'Eigene Farbe wählen' }), frei = h('label', { class: 'tupfer eigen', title: 'Eigene Farbe' }, svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, svg('path', { d: form('kreis') })), icon('colorize'), eigen);
-  let bild;
-  eigen.addEventListener('input', () => { cancelAnimationFrame(bild); bild = requestAnimationFrame(() => waehle({ color: eigen.value })); });
-  const reihe = (name, inhalt) => h('div', { class: 'tupfer-reihe', role: 'radiogroup', 'aria-label': name, onkeydown: (e) => {
-    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], alle = [...e.currentTarget.querySelectorAll('[role=radio]')], i = alle.indexOf(document.activeElement);
-    if (by && i >= 0) { e.preventDefault(); const ziel = alle[(i + by + alle.length) % alle.length]; ziel.focus(); ziel.click(); }
-  } }, inhalt);
-  const feste = reihe('Farbe', [...PALETTE.map(([name, hex], i) => tupfer(name, hex, GESTALT[i])), frei]), logoReihe = reihe('Farben aus dem Logo'), ausLogo = h('div', { class: 'aus-logo', hidden: true }, h('p', { class: 'leise' }, 'Aus deinem Logo'), logoReihe);
-  const erklaerung = h('p', { class: 'leise' }), stil = gruppe('Farbstil', Object.entries(STILE).map(([k, v]) => [k, v[0]]), look().variant, (variant) => waehle({ variant }), { klasse: 'voll' });
-  const probe = (name, i, gestalt, klasse) => h('div', { class: `probe ${klasse}` }, formflaeche(gestalt, icon(i, { voll: true })), h('span', {}, name));
-  const el = h('div', { class: 'materialyou' },
-    h('div', { class: 'proben' }, probe('Hauptfarbe', 'palette', 'keks9', 'p-haupt'), probe('Nebenfarbe', 'star', 'klee4', 'p-neben'), probe('Zusatzfarbe', 'favorite', 'sonne', 'p-zusatz')),
-    h('div', { class: 'farbwahl' }, feste, ausLogo, h('div', { class: 'farbstil' }, stil, erklaerung)));
-  let gemalt;
-  const zeigen = (neu) => {
-    const { color, variant } = look(), alle = [...el.querySelectorAll('.tupfer[role=radio]')], an = alle.filter((t) => t.hex === color);
-    for (const t of alle) { t.setAttribute('aria-checked', String(t.hex === color)); t.tabIndex = t.hex === color || (t === t.parentElement.querySelector('[role=radio]') && !an.some((x) => x.parentElement === t.parentElement)) ? 0 : -1; }
-    frei.classList.toggle('an', !an.length); eigen.value = color; stil.setze(variant); erklaerung.textContent = STILE[variant]?.[1] ?? '';
-    if (neu || gemalt !== variant) { gemalt = variant; for (const t of alle) t.malen(variant); }
+function colorPicker() {
+  const look = () => S.draft.appearance, input = h('input', { type: 'color', 'aria-label': t('system.palette.pickOwn') }), own = h('label', { class: 'sys-swatch own', title: t('system.palette.own') }, svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, svg('path', { d: shapePath('circle') })), icon('colorize'), input);
+  let frame;
+  input.addEventListener('input', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => choose({ color: input.value })); });
+  const swatches = (name, content) => h('div', { class: 'sys-swatches', role: 'radiogroup', 'aria-label': name, onkeydown: (e) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...e.currentTarget.querySelectorAll('[role=radio]')], i = all.indexOf(document.activeElement);
+    if (by && i >= 0) { e.preventDefault(); const next = all[(i + by + all.length) % all.length]; next.focus(); next.click(); }
+  } }, content);
+  const fixed = swatches(t('system.palette.title'), [...PALETTE.map(([name, hex, shape]) => swatch(t(`system.paletteColor.${name}`), hex, shape)), own]), suggestions = swatches(t('system.logo.colors')), fromLogo = h('div', { class: 'sys-from-logo', hidden: true }, h('p', { class: 'quiet' }, t('system.logo.fromLogo')), suggestions);
+  const hint = h('p', { class: 'quiet' }), style = segmented(t('system.variant.title'), VARIANTS.map((k) => [k, t(`system.variant.${k}.name`)]), look().variant, (variant) => choose({ variant }), { class: 'fill' });
+  const sample = (name, i, shape, cls) => h('div', { class: `sys-sample ${cls}` }, iconShape(shape, icon(i, { filled: true })), h('span', {}, name));
+  const el = h('div', { class: 'sys-colors' },
+    h('div', { class: 'sys-samples' }, sample(t('system.palette.primary'), 'palette', 'cookie9', 'is-primary'), sample(t('system.palette.secondary'), 'star', 'clover4', 'is-secondary'), sample(t('system.palette.tertiary'), 'favorite', 'sunny', 'is-tertiary')),
+    h('div', { class: 'sys-choices' }, fixed, fromLogo, h('div', { class: 'sys-variant' }, style, hint)));
+  let painted;
+  const show = (fresh) => {
+    const { color, variant } = look(), all = [...el.querySelectorAll('.sys-swatch[role=radio]')], chosen = all.filter((s) => s.hex === color);
+    for (const s of all) { s.setAttribute('aria-checked', String(s.hex === color)); s.tabIndex = s.hex === color || (s === s.parentElement.querySelector('[role=radio]') && !chosen.some((x) => x.parentElement === s.parentElement)) ? 0 : -1; }
+    own.classList.toggle('on', !chosen.length); input.value = color; style.set(variant); hint.textContent = VARIANTS.includes(variant) ? t(`system.variant.${variant}.hint`) : '';
+    if (fresh || painted !== variant) { painted = variant; for (const s of all) s.paint(variant); }
   };
-  lebendig(el, async () => { // neues Logo: Vorschläge neu ausrechnen
-    const quelle = logoVon(look()); zeigen();
-    if (logoReihe.dataset.von === quelle) return;
-    logoReihe.dataset.von = quelle;
-    if (!logoFarben.has(quelle)) logoFarben.set(quelle, await farbenAusBild(quelle).catch(() => []));
-    if (logoReihe.dataset.von !== quelle) return;
-    const farben = logoFarben.get(quelle).filter((f) => f !== '#4285f4'); // das ist Googles Ersatzfarbe für Bilder ohne kräftige Farbe
-    logoReihe.replaceChildren(...farben.map((hex, i) => tupfer(`Farbe ${i + 1} aus dem Logo`, hex, ['keks7', 'blume', 'klee8', 'keks12'][i]))); ausLogo.hidden = !farben.length; zeigen(true);
+  track(el, async () => { // new logo: work out the suggestions again
+    const image = look().logo; show();
+    if (suggestions.dataset.image === image) return;
+    suggestions.dataset.image = image;
+    if (!image) { fromLogo.hidden = true; return; } // our own logo takes the color of the panel, not the other way round
+    if (!logoColors.has(image)) logoColors.set(image, await colorsFromImage(image).catch(() => []));
+    if (suggestions.dataset.image !== image) return;
+    const colors = logoColors.get(image).filter((c) => c !== NO_COLOR);
+    suggestions.replaceChildren(...colors.map((hex, i) => swatch(t('system.logo.color', { number: i + 1 }), hex, ['cookie7', 'flower', 'clover8', 'cookie12'][i]))); fromLogo.hidden = !colors.length; show(true);
   });
   return el;
 }
 
-/** Bild verkleinern und als PNG ablegen. Dabei fällt alles weg, was kein Bild ist, etwa Skripte in SVG-Dateien. */
-async function logoLesen(file) {
+/** Makes an image smaller and stores it as PNG. Everything that is not a picture is lost on the way, e.g. scripts in SVG files. */
+async function readLogo(file) {
   const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-  const w = img.naturalWidth || 256, ht = img.naturalHeight || 256;
+  const width = img.naturalWidth || 256, height = img.naturalHeight || 256;
   for (const size of [256, 192, 128, 64]) {
-    const k = size / Math.max(w, ht), canvas = h('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(ht * k)) });
+    const k = size / Math.max(width, height), canvas = h('canvas', { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) });
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     const data = canvas.toDataURL('image/png');
     if (data.length <= 200000) return data;
   }
-  throw new Error('zu groß');
+  throw new Error('too big');
 }
-const dateiwahl = (accept, nehmen) => { const el = h('input', { type: 'file', accept, hidden: true, onchange: async () => { const [file] = el.files; el.value = ''; if (file) await nehmen(file); } }); return el; };
-function aussehen() {
-  const wahl = dateiwahl('image/png,image/jpeg,image/webp,image/gif,image/svg+xml', async (file) => {
-    let logo; try { logo = await logoLesen(file); } catch { return meldung('Dieses Bild lässt sich nicht lesen. Am besten klappen PNG und JPG.'); }
-    waehle({ logo });
-    const [farbe] = logoFarben.set(logo, await farbenAusBild(logo).catch(() => [])).get(logo);
-    if (farbe && farbe !== '#4285f4') meldung('Soll das Panel die Farbe des Logos annehmen?', { text: 'Übernehmen', onclick: () => waehle({ color: farbe }) });
+/** The choice shows at once, like the colors, and is stored with "Save". */
+function languageRow() {
+  const pick = segmented(t('system.language.name'), ['auto', ...LANGUAGES].map((l) => [l, t(`system.language.${l}`)]), S.draft.appearance.language, (language) => { choose({ language }); emit('language'); });
+  return row(t('system.language.name'), t('system.language.hint'), { class: 'at-wrap', dataset: { path: 'appearance.language' }, trailing: pick });
+}
+const filePicker = (accept, take) => { const el = h('input', { type: 'file', accept, hidden: true, onchange: async () => { const [file] = el.files; el.value = ''; if (file) await take(file); } }); return el; };
+function appearance() {
+  const picker = filePicker('image/png,image/jpeg,image/webp,image/gif,image/svg+xml', async (file) => {
+    let image; try { image = await readLogo(file); } catch { return toast(t('system.logo.failed')); }
+    choose({ logo: image });
+    const [color] = logoColors.set(image, await colorsFromImage(image).catch(() => [])).get(image);
+    if (color && color !== NO_COLOR) toast(t('system.logo.offer'), { text: t('system.logo.accept'), onclick: () => choose({ color }) });
   });
-  const bild = h('img', { alt: 'Aktuelles Logo' }), weg = knopf('Entfernen', { art: 'text', onclick: () => waehle({ logo: '' }) }), problem = h('span', { class: 'fehlertext' });
+  const image = h('span', { class: 'sys-logo' }), remove = button(t('common.action.remove'), { kind: 'text', onclick: () => choose({ logo: '' }) }), problem = h('span', { class: 'error-text' });
+  const theme = segmented(t('system.theme.name'), [['', t('system.theme.auto'), 'contrast'], ['light', t('system.theme.light'), 'light_mode'], ['dark', t('system.theme.dark'), 'dark_mode']], pref('theme'), (v) => { pref('theme', v); applyColors(S.draft.appearance); });
   return [
-    abschnitt('Farbe', 'Aus einer einzigen Farbe entsteht das ganze Panel. Du siehst jede Wahl sofort, gespeichert wird sie erst mit „Speichern“.', farbwahl()),
-    abschnitt('Hell und dunkel', null, liste(zeile('Ansicht', 'Gilt nur für dieses Gerät, ohne Speichern.', { klasse: 'a-umbruch ansichtswahl', hinten: gruppe('Ansicht', [['', 'Wie das Gerät', 'contrast'], ['light', 'Hell', 'light_mode'], ['dark', 'Dunkel', 'dark_mode']], speicher('theme'), (v) => { speicher('theme', v); faerben(S.draft.appearance); }) }))),
-    abschnitt('Name und Logo', null, liste([
-      feld('appearance', { key: 'name', label: 'Name', hint: 'Steht in der Navigation, auf der Anmeldeseite und im Browser-Tab.' }),
-      lebendig(zeile('Logo', ['PNG, JPG, WebP oder SVG. Wird automatisch verkleinert.', problem], { klasse: 'a-umbruch', vorn: h('span', { class: 'logobild' }, bild), hinten: [weg, knopf('Bild wählen', { icon: 'image', onclick: () => wahl.click() })] }), () => {
-        const look = S.draft.appearance; if (bild.getAttribute('src') !== logoVon(look)) bild.src = logoVon(look);
-        weg.hidden = !look.logo; problem.textContent = S.errors['appearance.logo'] ?? '';
-      }), wahl]))];
+    section(t('system.palette.title'), t('system.palette.text'), colorPicker()),
+    section(t('system.theme.title'), null, list(row(t('system.theme.name'), t('system.theme.hint'), { class: 'at-wrap sys-theme', trailing: theme }))),
+    section(t('system.language.title'), null, list(languageRow())),
+    section(t('system.name.title'), null, list([
+      field('appearance', { key: 'name', label: t('system.name.label'), hint: t('system.name.hint') }),
+      track(row(t('system.logo.label'), [t('system.logo.hint'), problem], { class: 'at-wrap', leading: image, trailing: [remove, button(t('system.logo.pick'), { icon: 'image', onclick: () => picker.click() })] }), () => {
+        const look = S.draft.appearance; patch(image, [look.logo], () => logo({ image: look.logo, size: 48 }));
+        remove.hidden = !look.logo; problem.textContent = S.errors['appearance.logo'] ?? '';
+      }), picker]))];
 }
 
-// --- Konto ---------------------------------------------------------------------
-async function neuAnmelden() {
-  if (!await frage('Neu bei Twitch anmelden?', 'Der Miner startet neu und wartet, bis du den Code auf twitch.tv/activate eingegeben hast. Danach lädt er alle Kanäle neu.', 'Neu anmelden', { icon: 'key' })) return;
-  try { await api('miner/relogin', 'POST', {}); meldung('Der Code erscheint gleich oben auf der Seite.'); setTimeout(aktualisieren, 1500); } catch (e) { meldung(e.message); }
+// --- Account ---------------------------------------------------------------------
+async function signInAgain() {
+  if (!await ask(t('system.twitch.ask'), t('system.twitch.askText'), t('system.twitch.askYes'), { icon: 'key' })) return;
+  try { await api('miner/relogin', 'POST', {}); toast(t('system.twitch.done')); setTimeout(refresh, 1500); } catch (e) { toast(e.message); }
 }
-const passwortAendern = () => formular('Passwort ändern', 'Andere Geräte werden dabei abgemeldet.', [passwortfeld('current', 'Aktuelles Passwort'), passwortfeld('next', 'Neues Passwort (mindestens 10 Zeichen)', 'new-password'), passwortfeld('repeat', 'Neues Passwort wiederholen', 'new-password')], 'Ändern', async (f) => {
-  if (f.next.value !== f.repeat.value) throw new Error('Die neuen Passwörter sind nicht gleich.');
-  await api('password', 'POST', { current: f.current.value, new: f.next.value }); meldung('Passwort geändert.');
+const changePassword = () => formDialog(t('system.password.change'), t('system.password.hint'), [passwordField('current', t('system.password.current')), passwordField('next', t('system.password.next'), 'new-password'), passwordField('repeat', t('system.password.repeat'), 'new-password')], t('system.password.yes'), async (f) => {
+  if (f.next.value !== f.repeat.value) throw new Error(t('system.password.different'));
+  await api('password', 'POST', { current: f.current.value, new: f.next.value }); toast(t('system.password.done'));
 });
-function konto() {
-  const zugang = h('div', { class: 'stapel eng' });
-  const schutz = (an) => formular(an ? 'Passwort wieder verlangen?' : 'Passwort ausschalten?', an ? 'Es gilt das bisherige Passwort. Gib es zur Bestätigung ein.'
-    : 'Dann kann jeder, der die Adresse kennt, alles ansehen und ändern: Kanäle, Wetten, Stopp. Schalte es nur aus, wenn das Panel nicht aus dem Internet erreichbar ist.',
-  passwortfeld('current', 'Passwort'), an ? 'Einschalten' : 'Trotzdem ausschalten', async (f) => {
-    await api('protection', 'POST', { on: an, current: f.current.value }); S.protected = an; zeigen(); meldung(an ? 'Das Panel verlangt wieder ein Passwort.' : 'Das Panel ist jetzt ohne Passwort offen.');
-  }, { gefahr: !an });
-  const zeigen = () => wenn(zugang, S.protected, () => {
-    const s = schalter(S.protected, (an) => { s.firstChild.checked = S.protected; schutz(an); }, { 'aria-label': 'Passwort verlangen' });
-    return [!S.protected && hinweis('Das Panel ist offen: Wer die Adresse kennt, kann alles ansehen und ändern.', { ton: 'warnung' }), liste([
-      h('label', { class: 'zeile klickbar' }, h('span', { class: 'vorn' }, icon('lock')), h('span', { class: 'mitte' }, h('span', { class: 'titel' }, 'Passwort verlangen'), h('span', { class: 'text' }, 'Dann ist ohne Anmeldung nichts zu sehen.')), h('span', { class: 'hinten' }, s)),
-      zeile('Passwort ändern', 'Andere Geräte werden dabei abgemeldet.', { vorn: icon('key'), hinten: icon('chevron_right'), onclick: passwortAendern }),
-      S.protected && zeile('Abmelden', 'Nur auf diesem Gerät.', { vorn: icon('logout'), onclick: async () => { try { await api('logout', 'POST', {}); aktualisieren(); } catch (e) { meldung(e.message); } } })])];
+/** Row with a switch that does not belong to a setting. The whole row can be clicked. */
+const switchRow = (title, text, control, leading) => h('label', { class: 'row clickable' }, leading && h('span', { class: 'leading' }, icon(leading)), h('span', { class: 'content' }, h('span', { class: 'title' }, title), text && h('span', { class: 'text' }, text)), h('span', { class: 'trailing' }, control));
+function account() {
+  const access = h('div', { class: 'stack tight' });
+  const protect = (on) => { const T = (key) => t(`system.access.${on ? 'on' : 'off'}.${key}`); return formDialog(T('ask'), T('text'), passwordField('current', t('system.access.password')), T('yes'), async (f) => {
+    await api('protection', 'POST', { on, current: f.current.value }); S.protected = on; show(); toast(T('done'));
+  }, { danger: !on }); };
+  const show = () => patch(access, S.protected, () => {
+    const control = toggle(S.protected, (on) => { control.firstChild.checked = S.protected; protect(on); }, { 'aria-label': t('system.access.require') });
+    return [!S.protected && notice(t('system.access.open'), { tone: 'warning' }), list([
+      switchRow(t('system.access.require'), t('system.access.requireHint'), control, 'lock'),
+      row(t('system.password.change'), t('system.password.hint'), { leading: icon('key'), trailing: icon('chevron_right'), onclick: changePassword }),
+      S.protected && row(t('system.access.signOut'), t('system.access.signOutHint'), { leading: icon('logout'), onclick: async () => { try { await api('logout', 'POST', {}); refresh(); } catch (e) { toast(e.message); } } })])];
   });
-  zeigen();
-  const name = feld('', { key: 'username', label: 'Benutzername', hint: 'Bei einem anderen Konto fragt der Miner nach einer neuen Anmeldung.', placeholder: 'dein_twitch_name' });
-  if (!S.saved.username) setTimeout(() => name.querySelector('input').focus({ preventScroll: true }), 50); // erste Einrichtung
+  show();
+  const name = field('', { key: 'username', label: t('system.twitch.username'), hint: t('system.twitch.usernameHint'), placeholder: t('system.twitch.usernameExample') });
+  if (!S.saved.username) setTimeout(() => name.querySelector('input').focus({ preventScroll: true }), 50); // first setup
   return [
-    abschnitt('Twitch', null, liste([
+    section(t('system.twitch.title'), null, list([
       name,
-      zeile('Neu bei Twitch anmelden', 'Verwirft die gespeicherte Anmeldung. Danach erscheint hier ein neuer Code.', { vorn: icon('restart_alt'), hinten: icon('chevron_right'), onclick: neuAnmelden })])),
-    abschnitt('Zugang zum Panel', null, zugang)];
+      row(t('system.twitch.signIn'), t('system.twitch.signInHint'), { leading: icon('restart_alt'), trailing: icon('chevron_right'), onclick: signInAgain })])),
+    section(t('system.access.title'), null, access)];
 }
 
-// --- Sicherung -----------------------------------------------------------------
-/** Was eine Datei mitbringen kann, einzeln abwählbar. */
-const TEILE = [
-  ['Name, Logo und Farben', ['appearance']], ['Twitch-Benutzername', ['username']], ['Kanäle', ['streamers', 'blacklist', 'followers', 'followers_order']],
-  ['Sammeln', ['priority', 'claim_drops_startup', ...SWITCH_FIELDS.map((f) => `defaults.${f.key}`), 'defaults.chat']], ['Wetten', ['defaults.bet']],
-  ['Meldungen', ['notifications']], ['Protokoll und Sonstiges', ['logger', 'analytics', 'disable_ssl_cert_verification', 'disable_at_in_nickname']],
-];
-async function uebernehmen(file) {
-  if (file.size > 900000) throw new Error('Die Datei ist zu groß.');
+// --- Backup -----------------------------------------------------------------------
+/** What a file can bring along, each part can be left out. The names are system.part.<key>. */
+const PARTS = {
+  appearance: ['appearance'], username: ['username'], channels: ['streamers', 'blacklist', 'followers', 'followers_order'],
+  rules: ['priority', 'claim_drops_startup', ...SWITCHES.map((k) => `defaults.${k}`), 'defaults.chat'], hunt: ['hunt'], bets: ['defaults.bet'],
+  alerts: ['notifications'], other: ['logger', 'analytics', 'disable_ssl_cert_verification', 'disable_at_in_nickname'],
+};
+async function importFile(file) {
+  if (file.size > 900000) throw new Error(t('system.import.tooBig'));
   const { settings, notes } = await api('settings/import', 'POST', { text: await file.text() });
-  const anders = TEILE.filter(([, pfade]) => pfade.some((p) => !same(get(settings, p), get(S.saved, p))));
-  if (!anders.length) return meldung('Die Datei entspricht den gespeicherten Einstellungen.');
-  formular('Einstellungen übernehmen?', 'Das ist in der Datei anders als hier:', [
-    liste(anders.map(([name, pfade], i) => h('label', { class: 'zeile klickbar' }, h('span', { class: 'mitte' }, h('span', { class: 'titel' }, name), pfade[0] === 'username' && h('span', { class: 'text' }, settings.username)), h('span', { class: 'hinten' }, schalter(pfade[0] !== 'username' || !S.saved.username, () => {}, { name: `a${i}` }))))),
-    notes.length > 0 && h('p', {}, `Nicht erkannt und ausgelassen: ${notes.join(', ')}`)], 'Übernehmen und speichern', async (f) => {
-    const gewaehlt = anders.filter((_, i) => f[`a${i}`].checked);
-    if (!gewaehlt.length) throw new Error('Bitte mindestens einen Bereich wählen.');
-    // Gespeichert werden nur die gewählten Bereiche. Was du sonst gerade änderst, bleibt ungespeichert stehen.
-    const pfade = gewaehlt.flatMap(([, p]) => p), ziel = clone(S.saved);
-    for (const p of pfade) { put(ziel, p, clone(get(settings, p))); put(S.draft, p, clone(get(S.saved, p))); }
-    if (await speichern(ziel)) return;
-    for (const p of pfade) put(S.draft, p, clone(get(settings, p))); // hat nicht geklappt: Dann steht die Auswahl als Änderung da
-    geaendert();
+  const different = Object.keys(PARTS).filter((k) => PARTS[k].some((p) => !same(get(settings, p), get(S.saved, p))));
+  if (!different.length) return toast(t('system.import.same'));
+  formDialog(t('system.import.ask'), t('system.import.text'), [
+    list(different.map((k) => switchRow(t(`system.part.${k}`), k === 'username' && settings.username, toggle(k !== 'username' || !S.saved.username, () => {}, { name: `part-${k}` })))),
+    notes.length > 0 && h('p', {}, t('system.import.notes', { list: notes.join(', ') }))], t('system.import.yes'), async (f) => {
+    const chosen = different.filter((k) => f[`part-${k}`].checked);
+    if (!chosen.length) throw new Error(t('system.import.nothing'));
+    // Only the chosen parts are saved. Whatever else is being changed stays there unsaved.
+    const paths = chosen.flatMap((k) => PARTS[k]), target = clone(S.saved);
+    for (const p of paths) { put(target, p, clone(get(settings, p))); put(S.draft, p, clone(get(S.saved, p))); }
+    if (await save(target)) return;
+    for (const p of paths) put(S.draft, p, clone(get(settings, p))); // did not work: the choice then stands there as a change
+    changed();
   });
 }
-function sicherung() {
-  const wahl = dateiwahl('.json,.py,application/json,text/x-python', (file) => uebernehmen(file).catch((e) => meldung(e.message)));
-  const sichern = (weitergeben) => {
+function backup() {
+  const picker = filePicker('.json,.py,application/json,text/x-python', (file) => importFile(file).catch((e) => toast(e.message)));
+  const saveAs = (name, without = []) => {
     const data = clone(S.saved); for (const p of S.meta.secrets) put(data, p, '');
-    if (weitergeben) { delete data.username; delete data.notifications; }
-    download(weitergeben ? 'vorlage.json' : `twitch-miner-sicherung-${stempel()}.json`, JSON.stringify(data, null, 2), 'application/json');
+    for (const key of without) delete data[key];
+    download(name, JSON.stringify(data, null, 2), 'application/json');
   };
   return [
-    abschnitt('Speichern', 'Gesichert wird, was gespeichert ist, nicht was du gerade änderst.', liste([
-      zeile('Alles sichern', 'Für dich oder einen neuen Server. Passwörter und Tokens fehlen darin.', { klasse: 'a-umbruch', vorn: icon('backup'), hinten: knopf('Sicherung', { icon: 'download', onclick: () => sichern(false), 'aria-label': 'Sicherung herunterladen' }) }),
-      zeile('Zum Weitergeben', 'Aussehen, Kanäle und Regeln, ohne deinen Twitch-Namen und ohne Meldungen.', { klasse: 'a-umbruch', vorn: icon('share'), hinten: knopf('Vorlage', { icon: 'download', onclick: () => sichern(true), 'aria-label': 'Vorlage herunterladen' }) })])),
-    abschnitt('Übernehmen', null, liste([
-      zeile('Aus einer Datei', 'Eine Sicherung, eine Vorlage oder die run.py des normalen Twitch Miners. Du wählst danach aus, was übernommen wird.', { klasse: 'a-umbruch', vorn: icon('upload'), hinten: knopf('Datei wählen', { icon: 'upload', onclick: () => wahl.click() }) }), wahl]))];
+    section(t('system.backup.title'), t('system.backup.text'), list([
+      row(t('system.backup.all'), t('system.backup.allHint'), { class: 'at-wrap', leading: icon('backup'), trailing: button(t('system.backup.allAction'), { icon: 'download', onclick: () => saveAs(t('system.backup.allFile', { date: dayKey() })), 'aria-label': t('system.backup.allLabel') }) }),
+      row(t('system.backup.share'), t('system.backup.shareHint'), { class: 'at-wrap', leading: icon('share'), trailing: button(t('system.backup.shareAction'), { icon: 'download', onclick: () => saveAs(t('system.backup.shareFile'), ['username', 'notifications']), 'aria-label': t('system.backup.shareLabel') }) })])),
+    section(t('system.import.title'), null, list([
+      row(t('system.import.file'), t('system.import.hint'), { class: 'at-wrap', leading: icon('upload'), trailing: button(t('system.import.pick'), { icon: 'upload', onclick: () => picker.click() }) }), picker]))];
 }
 
-// --- Protokolldateien ------------------------------------------------------------
-const farbenJeEreignis = () => blatt('Farben je Ereignis', () => [h('p', { class: 'leise' }, 'So färbt die Konsole die Zeilen ein (docker logs).'),
-  ereignisgruppen().map(([name, , , events]) => abschnitt(name, null, liste(events.map((e) => feld('logger.colors', { key: e, label: T.event[e] ?? e, type: 'select', options: options(S.meta.colors, T.color) })), { klasse: 'farbliste' })))]);
-function protokoll() {
-  const umfang = options(S.meta.levels, T.level), log = () => S.draft.logger, eigene = h('span', {});
+// --- Log files ----------------------------------------------------------------------
+const described = (group, key, more) => ({ key, label: t(`system.${group}.${key}.label`), hint: t(`system.${group}.${key}.hint`), type: 'bool', ...more });
+const eventColors = () => sheet(t('system.eventColors.title'), () => [h('p', { class: 'quiet' }, t('system.eventColors.text')),
+  eventGroups().map(([name, , , events]) => section(name, null, list(events.map((e) => field('logger.colors', { key: e, label: eventName(e), type: 'select', options: options(S.meta.colors, colorName) })), { class: 'sys-event-colors' })))]);
+function logs() {
+  const levels = { type: 'select', options: options(S.meta.levels, levelName) }, log = () => S.draft.logger, saving = () => log().save, own = h('span', {}), setting = (key, more) => field('logger', described('logs', key, more));
   return [
-    abschnitt('Dateien', null, liste([
-      feld('logger', { key: 'save', label: 'In Dateien speichern', hint: 'Liegen auf dem Server im Ordner logs.', type: 'bool' }),
-      feld('logger', { key: 'file_level', label: 'Umfang der Dateien', hint: '„Alles“ füllt bei vielen Kanälen etwa 1 GB am Tag.', type: 'select', options: umfang, wenn: () => log().save }),
-      feld('logger', { key: 'auto_clear', label: 'Täglich neue Datei', hint: 'Behält die letzten 7 Dateien.', type: 'bool', wenn: () => log().save })])),
-    abschnitt('Konsole', null, liste([
-      feld('logger', { key: 'console_level', label: 'Umfang der Konsole', hint: 'Was docker logs ausgibt.', type: 'select', options: umfang }),
-      feld('logger', { key: 'colored', label: 'Farbige Konsole', hint: 'Hebt einzelne Ereignisse in der Konsole farbig hervor.', type: 'bool' }),
-      lebendig(zeile('Farben je Ereignis', eigene, { vorn: null, hinten: icon('chevron_right'), onclick: farbenJeEreignis }), (z) => {
-        const n = Object.values(log().colors).filter((c) => c !== 'RESET').length; z.hidden = !log().colored; eigene.textContent = n ? `${nf.format(n)} mit eigener Farbe` : 'Alle in der Standardfarbe';
+    section(t('system.logs.files'), null, list([setting('save'), setting('file_level', { ...levels, when: saving }), setting('auto_clear', { when: saving })])),
+    section(t('system.logs.console'), null, list([
+      setting('console_level', levels), setting('colored'),
+      track(row(t('system.eventColors.title'), own, { trailing: icon('chevron_right'), onclick: eventColors }), (el) => {
+        el.hidden = !log().colored; own.textContent = t('system.eventColors.own', { count: Object.values(log().colors).filter((c) => c !== 'RESET').length });
       })])),
-    abschnitt('Form der Meldungen', 'Gilt für Dateien und Konsole.', liste([
-      feld('logger', { key: 'less', label: 'Kurze Meldungen', hint: 'Lässt Kanalnummern und andere Einzelheiten weg.', type: 'bool' }),
-      feld('logger', { key: 'emoji', label: 'Emojis', hint: 'Setzt vor jede Meldung ein passendes Zeichen.', type: 'bool' }),
-      feld('logger', { key: 'console_username', label: 'Benutzername in jeder Zeile', hint: 'Hilfreich, wenn mehrere Miner in dasselbe Ziel melden.', type: 'bool' }),
-      feld('logger', { key: 'time_zone', label: 'Zeitzone', hint: 'Bestimmt auch, wann im Panel ein neuer Tag beginnt.', list: 'zonen' })])),
-    h('datalist', { id: 'zonen' }, (Intl.supportedValuesOf?.('timeZone') ?? []).map((z) => h('option', { value: z })))];
+    section(t('system.logs.style'), t('system.logs.styleText'), list([setting('less'), setting('emoji'), setting('console_username'), setting('time_zone', { type: 'text', list: 'time-zones' })])),
+    h('datalist', { id: 'time-zones' }, (Intl.supportedValuesOf?.('timeZone') ?? []).map((zone) => h('option', { value: zone })))];
 }
 
-// --- Statistik, Sonstiges, Über ----------------------------------------------------
-let ueber;
-function mehr() {
-  ueber = liste([], { klasse: 'ueber' }); zeigeUeber();
-  const an = () => S.draft.analytics.enabled;
+// --- Statistics, other, about ----------------------------------------------------------
+let about;
+function more() {
+  about = list([], { class: 'sys-about' }); showAbout();
+  const recording = () => S.draft.analytics.enabled, number = (key, max) => field('analytics', described('stats', key, { type: 'number', unit: t(`system.stats.${key}.unit`), min: 1, max, when: recording }));
   return [
-    abschnitt('Statistik', null, liste([
-      feld('analytics', { key: 'enabled', label: 'Punkteverlauf aufzeichnen', hint: 'Nötig für die Verläufe in der Übersicht.', type: 'bool' }),
-      feld('analytics', { key: 'refresh', label: 'Altes Dashboard: Aktualisierung', hint: 'Betrifft nur die Seite des Original-Miners auf Port 5000.', type: 'number', unit: 'Min', min: 1, max: 1440, wenn: an }),
-      feld('analytics', { key: 'days_ago', label: 'Altes Dashboard: Zeitraum', hint: 'So weit reichen seine Verläufe zurück.', type: 'number', unit: 'Tage', min: 1, max: 3650, wenn: an })])),
-    abschnitt('Sonstiges', null, liste([
-      feld('', { key: 'disable_at_in_nickname', label: 'Erwähnungen ohne @ erkennen', hint: 'Meldet auch, wenn im Chat nur dein Name fällt.', type: 'bool' }),
-      feld('', { key: 'disable_ssl_cert_verification', label: 'Zertifikatsprüfung abschalten', hint: 'Unsicher. Nur bei SSL-Fehlern verwenden.', type: 'bool' })])),
-    abschnitt('Über', null, ueber)];
+    section(t('system.stats.title'), null, list([field('analytics', described('stats', 'enabled')), number('refresh', 1440), number('days_ago', 3650)])),
+    section(t('system.other.title'), null, list([field('', described('other', 'disable_at_in_nickname')), field('', described('other', 'disable_ssl_cert_verification'))])),
+    section(t('system.about.title'), null, about)];
 }
-function zeigeUeber() {
-  const st = S.state, seit = st.uptime_since && st.now ? dauer(st.now - st.uptime_since) : null;
-  wenn(ueber, [S.meta.version, st.streamers?.length, seit, st.started], () => [
-    ['Miner-Version', S.meta.version ?? 'unbekannt'], ['Kanäle', nf.format(st.streamers?.length ?? 0)], ['Laufzeit ohne Pause', seit ?? 'Läuft gerade nicht'],
-    ['Letzter Start', st.started ? new Date(st.started * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'Unbekannt'],
-  ].map(([name, wert]) => zeile(name, null, { hinten: h('span', { class: 'wert' }, wert) })));
+function showAbout() {
+  const st = S.state, uptime = st.uptime_since && st.now ? duration(st.now - st.uptime_since) : null;
+  patch(about, [S.meta.version, st.streamers?.length, uptime, st.started], () => [
+    [t('system.about.version'), S.meta.version ?? t('system.about.unknown')], [t('system.about.channels'), num(st.streamers?.length ?? 0)], [t('system.about.uptime'), uptime ?? t('system.about.notRunning')],
+    [t('system.about.started'), st.started ? dateTime(st.started * 1000, { dateStyle: 'medium', timeStyle: 'short' }) : t('system.about.unknown')],
+  ].map(([name, value]) => row(name, null, { trailing: h('span', { class: 'sys-value' }, value) })));
 }
 
-const BEREICHE = [
-  { key: 'aussehen', titel: 'Aussehen', text: 'Farben, Name und Logo', icon: 'palette', bauen: aussehen },
-  { key: 'konto', titel: 'Konto', text: 'Twitch-Anmeldung und Passwort', icon: 'person', bauen: konto },
-  { key: 'sicherung', titel: 'Sicherung', text: 'Sichern, weitergeben, übernehmen', icon: 'backup', bauen: sicherung },
-  { key: 'protokoll', titel: 'Protokolldateien', text: 'Umfang, Konsole und Zeitzone', icon: 'receipt_long', bauen: protokoll },
-  { key: 'mehr', titel: 'Statistik und Sonstiges', text: 'Aufzeichnung, Version, Laufzeit', icon: 'tune', bauen: mehr },
-];
+const AREAS = { appearance: ['palette', appearance], account: ['person', account], backup: ['backup', backup], logs: ['receipt_long', logs], more: ['tune', more] };
 export default {
-  titel: 'System', icon: 'settings', intro: 'Aussehen, Konto und Sicherung.',
-  bauen: ({ teil }) => bereiche('system', BEREICHE, teil, (key) => BEREICHE.find((b) => b.key === key).bauen()),
-  stand: () => { if (ueber?.isConnected) zeigeUeber(); },
+  icon: 'settings',
+  build: ({ part }) => listDetail('system', Object.keys(AREAS).map((key) => ({ key, title: t(`system.area.${key}.title`), text: t(`system.area.${key}.text`), icon: AREAS[key][0] })), part, (key) => AREAS[key][1]()),
+  update: () => { if (about?.isConnected) showAbout(); },
 };

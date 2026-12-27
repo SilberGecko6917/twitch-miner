@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Einstieg im Container. Lädt run.py als Modul, damit die Erweiterungen es unter seinem Namen finden."""
+"""Entry point in the container. Loads run.py as a module, so that the extensions find it under its name."""
 import run
 
 run.main()

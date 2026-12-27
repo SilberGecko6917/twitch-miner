@@ -1,0 +1,66 @@
+// Texts of the page "drops".
+export default {
+  retry: 'Noch mal versuchen', loading: 'Drops werden geladen', failed: 'Die Drops konnten nicht geladen werden.',
+  on: 'läuft auf {channel}', guest: 'Gast', guestHint: 'Du folgst dem Kanal nicht. Der Miner schaut ihn nur für diesen Drop: ohne Chat, ohne Wetten.',
+  watchFor: '{time} zuschauen', progressOf: 'Fortschritt bei {name}',
+  left: {
+    over: 'gerade abgelaufen', days: { one: 'noch {count} Tag, bis {date}', other: 'noch {count} Tage, bis {date}' },
+    hours: { one: 'noch {count} Stunde, bis {date}, {time} Uhr', other: 'noch {count} Stunden, bis {date}, {time} Uhr' }, soon: 'noch unter zwei Stunden, bis {date}, {time} Uhr',
+  },
+
+  // What is running
+  now: {
+    title: 'Wird gerade geschaut', text: 'Für Drops nimmt der Miner höchstens einen Platz, der andere bleibt für Punkte frei.',
+    campaign: 'Aktion „{campaign}“', campaignIn: 'Aktion „{campaign}“ in {game}', next: 'Danach in dieser Aktion',
+    hidden: 'Wie weit der Drop ist, verrät Twitch dem Miner nicht.', hiddenSince: 'Wie weit der Drop ist, verrät Twitch dem Miner nicht. In diesem Stream schaut er seit {time}.', estimated: 'Geschätzt aus der Zeit in diesem Stream.',
+    notRunning: 'Der Miner läuft gerade nicht.', notRunningBefore: 'Der Miner läuft gerade nicht. Diese Aktionen gab es zuletzt.',
+    noSlot: 'Gerade bekommt keine Aktion einen Platz. Meist gehen dann Regeln vor, die im Vorrang weiter oben stehen.', toPriority: 'Zum Vorrang', noneLive: 'Gerade läuft auf keinem deiner Kanäle eine Aktion.',
+  },
+  also: { title: 'Läuft auch', titleOnly: 'Offene Aktionen', text: 'Kommt dran, sobald ein Platz dafür frei wird.', done: '{minutes} von {required} Minuten geschafft' },
+  account: 'Kommt ein Drop nicht an? Für manche Spiele muss dein Spielkonto auf {link} verbunden sein.',
+  empty: { title: 'Gerade läuft keine Drop-Aktion', text: 'Sobald einer deiner Favoriten oder gefolgten Kanäle eine hat, siehst du sie hier.', textStopped: 'Der Miner läuft gerade nicht. Danach siehst du hier, welche Aktionen er findet.' },
+  need: {
+    title: 'So kommst du an Drops', go: 'Dorthin',
+    collect: { on: '„Drops sammeln“ ist an', off: '„Drops sammeln“ ist aus', textOn: 'Fertige Drops löst der Miner selbst ein.', textOff: 'Ohne diese Einstellung kümmert sich der Miner nicht um Drops.' },
+    rule: { on: 'Die Regel „Drops“ steht im Vorrang an Stelle {place}', off: 'Die Regel „Drops“ fehlt im Vorrang', textOn: 'Kanäle mit laufender Aktion bekommen einen der zwei Plätze.', textOff: 'Ohne sie bekommen Kanäle mit laufender Aktion keinen Platz bevorzugt.' },
+    hunter: { on: 'Der Drop-Jäger ist an', off: 'Der Drop-Jäger ist aus', textOn: 'Bietet keiner deiner Kanäle einen Drop, sucht er selbst einen.', textOff: 'So gibt es nur Drops auf deinen Favoriten und gefolgten Kanälen.' },
+    channel: { title: 'Einer deiner Favoriten oder gefolgten Kanäle zeigt ein Spiel mit laufender Aktion', text: 'Welche Aktionen es gerade gibt, siehst du auf Twitch. Folge einem Kanal, der das Spiel streamt.' },
+    account: { title: 'Dein Spielkonto ist mit Twitch verbunden', text: 'Manche Spiele geben Drops nur dann heraus. Ob es nötig ist, steht bei der Aktion auf Twitch.' },
+  },
+
+  // What can still be had, and what the hunter does about it
+  open: {
+    title: 'Noch zu holen', text: 'Belohnungen, die Twitch gerade fürs Zuschauen vergibt, und was der Drop-Jäger dafür tut.',
+    onlyOn: 'Nur auf {channels}', onlyOnThese: 'Nur auf diesen Kanälen: {channels}', andMore: { one: '{channels} und {count} weiterem', other: '{channels} und {count} weiteren' }, categories: 'In {games}',
+    showMore: { one: 'Eine weitere zeigen', other: 'Weitere {count} zeigen' },
+    add: 'Kanal hinzufügen', addName: '{name} hinzufügen', addOne: 'Einen Kanal hinzufügen', addAll: { one: '{count} fehlenden Kanal hinzufügen', other: 'Alle {count} fehlenden Kanäle hinzufügen' },
+    added: 'Favorit', addedNow: { one: '{name} steht am Ende deiner Favoriten. Jetzt noch speichern.', other: '{count} Kanäle stehen am Ende deiner Favoriten. Jetzt noch speichern.' },
+    skip: 'Überspringen', skipName: '{name} überspringen', again: 'Wieder jagen', againName: '{name} wieder jagen',
+  },
+  hunt: {
+    title: 'Drop-Jäger', text: 'Sucht selbst Kanäle, die bei einer Aktion mitmachen, auch wenn du ihnen nicht folgst. Er schaut als Gast, ohne Chat und ohne Wetten, auf höchstens einem Platz und erst nach offenen Streaks.',
+    enabled: { label: 'Drops jagen', hint: 'Springt ein, wenn keiner deiner Kanäle den Drop bietet.' },
+    state: {
+      watching: 'Läuft auf {channel}', waiting: 'Kommt dran, sobald ein Platz dafür frei ist', waitingFor: 'Kommt dran, sobald {channel} live und ein Platz frei ist', waitingAny: 'Kommt dran, sobald einer der Kanäle live und ein Platz frei ist',
+      searching: 'Sucht einen passenden Live-Kanal', paused: 'Hat nicht geklappt, nächster Versuch: {when}', pausedOnly: 'Hat nicht geklappt, macht später weiter', skipped: 'Wird übersprungen',
+      off: 'Der Drop-Jäger ist aus', blocked: 'Geht erst mit „Drops sammeln“ und der Regel „Drops“', impossible: 'Twitch sagt nicht, wo es das gibt', pending: 'Geht nach dem Speichern los',
+    },
+    games: {
+      title: 'Weitere Spiele', text: 'Für diese Spiele jagt der Miner alle Drops, die es fürs Zuschauen gibt, egal auf welchem Kanal.',
+      label: 'Name des Spiels', placeholder: 'Spiel, wie es auf Twitch heißt', add: 'Hinzufügen', remove: '{name} entfernen', empty: 'Noch kein Spiel eingetragen.', twice: '{name} steht schon in der Liste.', removed: '{name} ist jetzt aus der Liste.',
+      open: 'Aktion läuft', nothing: 'Gerade keine Aktion', not_found: 'Nicht gefunden', unknown: 'Wird noch geprüft', pending: 'Neu',
+      notFoundHint: 'Twitch kennt kein Spiel mit diesem Namen. Schreib ihn genau so, wie er dort steht.',
+    },
+  },
+
+  // Codes to pick up and what is already there
+  codes: {
+    title: 'Geschafft, Code noch abholen', text: 'Klick im Inventar auf Twitch zuerst auf „Erhalten“, dann gib den Code auf der Einlöseseite ein. Ob du das schon getan hast, weiß das Panel nicht.',
+    done: 'Fertig seit {date}', redeem: 'Zur Einlöseseite', inventory: 'Inventar auf Twitch öffnen',
+  },
+  earned: {
+    title: 'Schon eingesammelt', text: 'Fertige Drops löst der Miner selbst ein.', week: 'Letzte 7 Tage', noDate: 'Ohne Datum', deadline: 'Frist vorbei',
+    search: 'Drop oder Spiel suchen', allGames: 'Alle Spiele', game: 'Spiel', filter: 'Nach Spiel filtern', noMatch: 'Dazu gibt es keinen Drop.',
+    empty: { title: 'Noch nichts eingesammelt', text: 'Fertige Drops holt der Miner selbst ab. Danach stehen sie hier.' },
+  },
+};

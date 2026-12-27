@@ -1,178 +1,296 @@
-// Drops: was gerade läuft, was der Miner davon schaut, was noch zu holen ist und was schon da ist.
-import { api, datum, dauer, gruppiert, h, nf, svg, wenn } from '../dom.js';
-import { S, dropStand, geaendert, geschaut } from '../zustand.js';
-import { lebendig } from '../felder.js';
-import { abschnitt, auswahl, chip, etikett, hinweis, icon, knopf, leer, liste, meldung, menue, suchfeld, zeile } from '../ui.js';
-import { form, formVon, laden, profilbild, welle } from '../formen.js';
+// Drops: what is running and being watched, what can still be had, the drop hunter, and what is already there.
+import { api, groupBy, h, svg, patch } from '../dom.js';
+import { date, dateTime, duration, listOf, minutesText, num, rich, t, time } from '../i18n.js';
+import { S, changed, dropProgress, findChannel, watchedMinutes } from '../store.js';
+import { field, track } from '../fields.js';
+import { button, chip, empty, icon, iconButton, list, menu, notice, row, searchField, section, select, tag, toast } from '../ui.js';
+import { loader, shapeOf, shapePath, wave } from '../shapes.js';
+import { avatar } from '../avatar.js';
+import { jumpTo } from '../navigation.js';
 
-const INVENTAR = 'https://www.twitch.tv/drops/inventory', AKTIONEN = 'https://www.twitch.tv/drops/campaigns';
-let daten = null, geholt = 0, fehler = '', jetztBox, aktionBox, offenBox, codeBox, daBox, uhren = [];
-const suche = { text: '', spiel: '' };
+const INVENTORY = 'https://www.twitch.tv/drops/inventory', CAMPAIGNS = 'https://www.twitch.tv/drops/campaigns';
+let data = null, loadedAt = 0, loadedRev, failed = false, jumpWhenLoaded = '', nowBox, alsoBox, openBox, gamesBox, codesBox, earnedBox, live = [], openLive = [];
+const filter = { text: '', game: '' };
 
-async function lade() {
-  geholt = Date.now();
-  try { daten = await api('drops'); fehler = ''; } catch (e) { fehler = e.message; }
-  zeichne();
+async function load() {
+  loadedAt = Date.now(); loadedRev = S.rev;
+  try { data = await api('drops'); failed = false; } catch { failed = true; }
+  draw();
+  if (jumpWhenLoaded && data) { document.getElementById(`part-${jumpWhenLoaded}`)?.scrollIntoView(); jumpWhenLoaded = ''; }
 }
-const extern = (text, href, mehr = {}) => knopf(text, { href, target: '_blank', rel: 'noreferrer', icon: 'open_in_new', ...mehr });
-const kanalLink = (n) => h('a', { href: `https://www.twitch.tv/${encodeURIComponent(n)}`, target: '_blank', rel: 'noreferrer' }, n);
+const NEW_TAB = { target: '_blank', rel: 'noreferrer' };
+const external = (text, href, more = {}) => button(text, { href, ...NEW_TAB, icon: 'open_in_new', ...more });
+const channelLink = (name) => h('a', { href: `https://www.twitch.tv/${encodeURIComponent(name)}`, ...NEW_TAB }, name);
 
-let nr = 0;
-/** Bild eines Drops in einer M3-Form. Ohne Bild oder bei einem Ladefehler bleibt das Geschenk. */
-function dropbild(d, groesse = 'm', gestalt = formVon(d.name)) {
-  const id = `drop${++nr}`, pfad = form(gestalt);
-  return h('span', { class: `dropbild db-${groesse}`, 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 100 100' }, svg('path', { d: pfad })), icon('redeem', { voll: true }),
-    d.image && svg('svg', { viewBox: '0 0 100 100' }, svg('defs', {}, svg('clipPath', { id }, svg('path', { d: pfad }))), svg('path', { d: pfad }), svg('image', { href: d.image, width: 100, height: 100, preserveAspectRatio: 'xMidYMid slice', 'clip-path': `url(#${id})`, onerror: (e) => e.target.parentElement.remove() })));
+let count = 0;
+/** Picture of a drop in an M3 shape. Without a picture, or if it fails to load, the gift stays. */
+function dropImage(d, size = 'm', shape = shapeOf(d.name)) {
+  const id = `drop${++count}`, path = shapePath(shape);
+  return h('span', { class: `drop-image drop-image-${size}`, 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 100 100' }, svg('path', { d: path })), icon('redeem', { filled: true }),
+    d.image && svg('svg', { viewBox: '0 0 100 100' }, svg('defs', {}, svg('clipPath', { id }, svg('path', { d: path }))), svg('path', { d: path }), svg('image', { href: d.image, width: 100, height: 100, preserveAspectRatio: 'xMidYMid slice', 'clip-path': `url(#${id})`, onerror: (e) => e.target.parentElement.remove() })));
 }
-const minuten = (n) => (n >= 60 ? `${dauer(n * 60)}`.replace(' 0 Min', '') : `${nf.format(n)} Min`);
-/** „noch 8 Tage, bis 4. Januar“; die letzten zwei Tage mit Uhrzeit */
-function bis(t) {
-  if (!t) return '';
-  const rest = t - Date.now() / 1000, std = Math.floor(rest / 3600), tag = datum(t * 1000, { day: 'numeric', month: 'long' }), uhr = new Date(t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  return rest <= 0 ? 'gerade abgelaufen' : std >= 48 ? `noch ${Math.floor(std / 24)} Tage, bis ${tag}` : `noch ${std > 1 ? `${std} Stunden` : 'unter zwei Stunden'}, bis ${tag}, ${uhr} Uhr`;
+/** "8 days left, until 4 January", in the last two days with the time */
+function timeLeft(at) {
+  if (!at) return '';
+  const seconds = at - Date.now() / 1000, hours = Math.floor(seconds / 3600), when = { date: date(at * 1000, { day: 'numeric', month: 'long' }), time: time(at * 1000) };
+  if (seconds <= 0) return t('drops.left.over');
+  if (hours >= 48) return t('drops.left.days', { count: Math.floor(hours / 24), date: when.date });
+  return hours > 1 ? t('drops.left.hours', { count: hours, ...when }) : t('drops.left.soon', when);
 }
+const lines = (parts) => parts.filter(Boolean).flatMap((x, i) => (i ? [h('br'), x] : [x]));
 
-// --- Läuft gerade ---------------------------------------------------------------
-const gleich = (a, b) => a.name === b.name && a.campaign === b.campaign;
-/** Was die Plätze gerade für einen Drop schauen; ergänzt um das, was /api/drops dazu weiß. */
-const aufPlatz = () => (S.state.status === 'running' ? S.state.slots ?? [] : []).filter((s) => s.drop).map((s) => ({ game: s.game, ...(daten?.active.find((a) => gleich(a, s.drop)) ?? {}), ...s.drop, channel: s.name, minutes: s.drop.minutes ?? daten?.active.find((a) => gleich(a, s.drop))?.minutes ?? null }));
-/** Voraussetzungen, damit der Miner Drops sammelt: [erfüllt, Titel, Text, Ziel] */
-const voraussetzungen = () => {
-  const an = S.draft.defaults.claim_drops, i = S.draft.priority.indexOf('DROPS');
-  return [
-    [an, '„Drops sammeln“ ist an', '„Drops sammeln“ ist aus', an ? 'Fertige Drops löst der Miner selbst ein.' : 'Ohne diese Einstellung kümmert sich der Miner nicht um Drops.', '#sammeln/was/claim_drops'],
-    [i >= 0, `Die Regel „Drops“ steht im Vorrang an Stelle ${i + 1}`, 'Die Regel „Drops“ fehlt im Vorrang', i >= 0 ? 'Kanäle mit laufender Aktion bekommen einen der zwei Plätze.' : 'Ohne sie bekommen Kanäle mit laufender Aktion keinen Platz bevorzugt.', '#sammeln/vorrang/DROPS'],
-  ];
-};
-const fehlt = () => voraussetzungen().filter(([ok]) => !ok).map(([, , titel, text, ziel]) => hinweis([h('b', {}, `${titel}. `), text], { ton: 'warnung', aktion: knopf('Dorthin', { href: ziel, art: 'text' }) }));
+// --- Running now -----------------------------------------------------------------
+const sameDrop = (a, b) => a.name === b.name && a.campaign === b.campaign;
+/** What /api/drops knows about the drop of a slot. For guests it is among the rewards that can still be had. */
+function known(drop) {
+  const active = data?.active.find((a) => sameDrop(a, drop)), open = data?.available?.find((a) => a.reward === drop.name && a.campaign === drop.campaign);
+  return active ?? (open ? { image: open.image, ends_at: open.ends_at } : {});
+}
+/** What the slots are watching for a drop right now */
+const inSlots = () => (S.state.status === 'running' ? S.state.slots ?? [] : []).filter((s) => s.drop).map((s) => {
+  const k = known(s.drop);
+  return { ...k, ...s.drop, game: k.game ?? s.game, channel: s.name, avatar: s.avatar, guest: Boolean(s.guest), counted: s.guest && s.drop.minutes != null, minutes: s.guest ? null : s.drop.minutes ?? k.minutes ?? null };
+});
+const claims = () => S.draft.defaults.claim_drops, hasRule = () => S.draft.priority.includes('DROPS'), hunts = () => S.draft.hunt.enabled;
+/** What it takes to get drops: [is it so?, title, text, where to change it] */
+const needs = () => [
+  claims() ? [true, t('drops.need.collect.on'), t('drops.need.collect.textOn'), '#rules/collect/claim_drops'] : [false, t('drops.need.collect.off'), t('drops.need.collect.textOff'), '#rules/collect/claim_drops'],
+  hasRule() ? [true, t('drops.need.rule.on', { place: S.draft.priority.indexOf('DROPS') + 1 }), t('drops.need.rule.textOn'), '#rules/priority/DROPS'] : [false, t('drops.need.rule.off'), t('drops.need.rule.textOff'), '#rules/priority/DROPS'],
+];
+const missing = () => needs().filter(([ok]) => !ok).map(([, title, text, href]) => notice([h('b', {}, `${title}. `), text], { tone: 'warning', action: button(t('drops.need.go'), { href, kind: 'text' }) }));
+const guestTag = () => h('span', { class: 'drop-guest', title: t('drops.guestHint') }, tag(t('drops.guest'), 'quiet', 'person'));
 
-function held(d) {
-  const weiter = daten.active.filter((a) => a.campaign === d.campaign && !gleich(a, d)).sort((a, b) => a.required - b.required);
-  const stand = h('div', { class: 'drop-stand' }), zahl = h('b'), seit = h('span'), balken = welle(0, { text: `Fortschritt bei ${d.name}` });
-  uhren.push(() => {
-    const platz = S.state.slots?.find((s) => s.name === d.channel), s = dropStand(d, platz), m = platz ? geschaut(platz) : 0;
-    wenn(stand, [Boolean(s), s?.geschaetzt], () => (!s ? h('p', {}, 'Wie weit der Drop ist, verrät Twitch dem Miner nicht.', seit) : [h('p', {}, zahl), balken, s.geschaetzt && h('p', { class: 'drop-schaetzung' }, 'Geschätzt aus der Zeit in diesem Stream.')]));
-    if (s) { zahl.textContent = s.text; balken.setze(s.anteil); } else seit.textContent = m >= 1 ? ` In diesem Stream schaut er seit ${dauer(m * 60)}.` : '';
+function hero(d) {
+  const next = data.active.filter((a) => a.campaign === d.campaign && !sameDrop(a, d)).sort((a, b) => a.required - b.required);
+  const box = h('div', { class: 'drop-progress' }), text = h('b'), hidden = h('p'), bar = wave(0, { text: t('drops.progressOf', { name: d.name }) }), face = avatar(d.channel, { image: d.avatar ?? findChannel(d.channel)?.avatar, streak: findChannel(d.channel)?.streak });
+  live.push(() => {
+    const slot = S.state.slots?.find((s) => s.name === d.channel), minutes = slot ? watchedMinutes(slot) : 0, p = dropProgress(d.counted ? { ...d, minutes: slot?.drop?.minutes ?? 0 } : d, slot);
+    patch(box, [Boolean(p), p?.estimated], () => (!p ? hidden : [h('p', {}, text), bar, p.estimated && h('p', { class: 'drop-estimate' }, t('drops.now.estimated'))]));
+    if (p) { text.textContent = p.text; bar.set(p.share); } else hidden.textContent = minutes >= 1 ? t('drops.now.hiddenSince', { time: duration(minutes * 60) }) : t('drops.now.hidden');
+    face.set({ image: slot?.avatar ?? findChannel(d.channel)?.avatar, streak: findChannel(d.channel)?.streak });
   });
-  return h('article', { class: 'karte t-primaer drop-held' }, dropbild(d, 'xl', 'keks9'), h('header', {}, h('h3', {}, d.name), h('p', {}, `Aktion „${d.campaign}“${d.game ? ` in ${d.game}` : ''}`)), h('div', { class: 'drop-rest' },
-    h('ul', { class: 'drop-daten' }, h('li', {}, profilbild(d.channel, { bild: Boolean(S.state.streamers?.find((s) => s.name === d.channel)?.avatar) }), h('span', {}, 'läuft auf ', kanalLink(d.channel))),
-      h('li', {}, icon('timer'), h('span', {}, `${minuten(d.required)} zuschauen`)), d.ends_at && h('li', {}, icon('schedule'), h('span', {}, bis(d.ends_at)))),
-    stand,
-    weiter.length > 0 && h('div', { class: 'drop-danach' }, h('p', {}, 'Danach in dieser Aktion'), h('ul', {}, weiter.map((a) => h('li', {}, dropbild(a, 's'), h('span', {}, h('b', {}, a.name), h('span', {}, minuten(a.required)))))))));
+  return h('article', { class: 'card tone-primary drop-hero' }, dropImage(d, 'xl', 'cookie9'), h('header', {}, h('h3', {}, d.name), h('p', {}, d.game ? t('drops.now.campaignIn', { campaign: d.campaign, game: d.game }) : t('drops.now.campaign', { campaign: d.campaign }))), h('div', { class: 'drop-rest' },
+    h('ul', { class: 'drop-facts' }, h('li', {}, face, h('span', {}, rich('drops.on', { channel: channelLink(d.channel) })), d.guest && guestTag()),
+      h('li', {}, icon('timer'), h('span', {}, t('drops.watchFor', { time: minutesText(d.required) }))), d.ends_at && h('li', {}, icon('schedule'), h('span', {}, timeLeft(d.ends_at)))),
+    box,
+    next.length > 0 && h('div', { class: 'drop-next' }, h('p', {}, t('drops.now.next')), h('ul', {}, next.map((a) => h('li', {}, dropImage(a, 's'), h('span', {}, h('b', {}, a.name), h('span', {}, minutesText(a.required)))))))));
 }
-const spielkonto = () => h('p', { class: 'leise drop-notiz' }, 'Kommt ein Drop nicht an? Für manche Spiele muss dein Spielkonto auf ', h('a', { href: AKTIONEN, target: '_blank', rel: 'noreferrer' }, 'twitch.tv/drops'), ' verbunden sein.');
-function aktion(drops) {
-  const [a] = drops, offen = drops.sort((x, y) => x.required - y.required);
-  return liste([zeile(a.campaign, [a.game, a.channel && ['läuft auf ', kanalLink(a.channel)], bis(a.ends_at)].filter(Boolean).flatMap((x, i) => (i ? [h('br'), x] : [x])), { klasse: 'drop-kopf' }),
-    ...offen.map((d) => zeile(d.name, d.minutes === null ? `${minuten(d.required)} zuschauen` : `${nf.format(d.minutes)} von ${nf.format(d.required)} Minuten geschafft`, { vorn: dropbild(d), unten: d.minutes !== null && welle(d.minutes / d.required, { text: `Fortschritt bei ${d.name}`, bewegt: false }) }))]);
+const accountNote = () => h('p', { class: 'quiet drop-note' }, rich('drops.account', { link: h('a', { href: CAMPAIGNS, ...NEW_TAB }, 'twitch.tv/drops') }));
+function campaign(drops) {
+  const [a] = drops, open = drops.sort((x, y) => x.required - y.required);
+  return list([row(a.campaign, lines([a.game, a.channel && rich('drops.on', { channel: channelLink(a.channel) }), timeLeft(a.ends_at)]), { class: 'drop-campaign' }),
+    ...open.map((d) => row(d.name, d.minutes === null ? t('drops.watchFor', { time: minutesText(d.required) }) : t('drops.also.done', { minutes: d.minutes, required: d.required }), { leading: dropImage(d), below: d.minutes !== null && wave(d.minutes / d.required, { text: t('drops.progressOf', { name: d.name }), moving: false }) }))]);
 }
-const soGehts = () => liste([
-  ...voraussetzungen().map(([ok, ja, nein, text, ziel]) => zeile(ok ? ja : nein, text, { vorn: icon(ok ? 'check' : 'warning', { voll: true, klasse: ok ? 'gut' : 'warnt' }), href: ziel, hinten: icon('chevron_right') })),
-  zeile('Einer deiner Favoriten oder gefolgten Kanäle zeigt ein Spiel mit laufender Aktion', 'Welche Aktionen es gerade gibt, siehst du auf Twitch. Folge einem Kanal, der das Spiel streamt.', { href: AKTIONEN, target: '_blank', rel: 'noreferrer', vorn: icon('sports_esports'), hinten: icon('open_in_new') }),
-  zeile('Dein Spielkonto ist mit Twitch verbunden', 'Manche Spiele geben Drops nur dann heraus. Ob es nötig ist, steht bei der Aktion auf Twitch.', { vorn: icon('key') }),
+const howTo = () => list([
+  ...[...needs(), hunts() ? [true, t('drops.need.hunter.on'), t('drops.need.hunter.textOn'), '#drops/hunt'] : [false, t('drops.need.hunter.off'), t('drops.need.hunter.textOff'), '#drops/hunt']]
+    .map(([ok, title, text, href]) => row(title, text, { leading: icon(ok ? 'check' : 'warning', { filled: true, class: ok ? 'is-ok' : 'is-missing' }), href, trailing: icon('chevron_right') })),
+  !hunts() && row(t('drops.need.channel.title'), t('drops.need.channel.text'), { href: CAMPAIGNS, ...NEW_TAB, leading: icon('sports_esports'), trailing: icon('open_in_new') }),
+  row(t('drops.need.account.title'), t('drops.need.account.text'), { leading: icon('key') }),
 ]);
 
-function zeichneAktiv() {
-  const jetzt = aufPlatz(), laeuft = S.state.status === 'running', aktiv = daten?.active ?? [], gezeigt = new Set(jetzt.map((d) => d.campaign));
-  const gruppen = Object.values(gruppiert(aktiv.filter((a) => !gezeigt.has(a.campaign)), (a) => a.campaign)).sort((a, b) => (a[0].ends_at ?? Infinity) - (b[0].ends_at ?? Infinity));
-  const stunde = Math.floor(Date.now() / 3600000), warnen = [S.draft.defaults.claim_drops, S.draft.priority];
-  wenn(jetztBox, [Boolean(daten), fehler, jetzt, aktiv.filter((a) => gezeigt.has(a.campaign)), stunde, !jetzt.length && [laeuft, aktiv.length > 0, offene().length > 0, warnen]], () => {
-    uhren = [];
-    if (!daten) return fehler ? hinweis('Die Drops konnten nicht geladen werden.', { ton: 'fehler', aktion: knopf('Noch mal versuchen', { art: 'text', onclick: lade }) }) : h('div', { class: 'drop-warten' }, laden('Drops werden geladen'));
-    if (jetzt.length) return abschnitt('Wird gerade geschaut', 'Für Drops nimmt der Miner höchstens einen Platz, der andere bleibt für Punkte frei.', jetzt.map(held));
-    if (aktiv.length) return [...fehlt(), !laeuft ? hinweis('Der Miner läuft gerade nicht. Diese Aktionen gab es zuletzt.') : !fehlt().length && hinweis('Gerade bekommt keine Aktion einen Platz. Meist gehen dann Regeln vor, die im Vorrang weiter oben stehen.', { aktion: knopf('Zum Vorrang', { href: '#sammeln/vorrang', art: 'text' }) })];
-    if (offene().length) return [hinweis(laeuft ? 'Gerade läuft auf keinem deiner Kanäle eine Aktion.' : 'Der Miner läuft gerade nicht.'), ...fehlt()];
-    return h('div', { class: 'drop-leer' }, leer('redeem', 'Gerade läuft keine Drop-Aktion', laeuft ? 'Sobald einer deiner Favoriten oder gefolgten Kanäle eine hat, siehst du sie hier.' : 'Der Miner läuft gerade nicht. Danach siehst du hier, welche Aktionen er findet.'), abschnitt('So kommst du an Drops', '', soGehts()));
+function drawActive() {
+  const now = inSlots(), running = S.state.status === 'running', active = data?.active ?? [], shown = new Set(now.map((d) => d.campaign));
+  const groups = Object.values(groupBy(active.filter((a) => !shown.has(a.campaign)), (a) => a.campaign)).sort((a, b) => (a[0].ends_at ?? Infinity) - (b[0].ends_at ?? Infinity));
+  const hour = Math.floor(Date.now() / 3600000), settings = [claims(), S.draft.priority, hunts()];
+  patch(nowBox, [Boolean(data), failed, now, active.filter((a) => shown.has(a.campaign)), hour, !now.length && [running, active.length > 0, stillOpen().length > 0, settings]], () => {
+    live = [];
+    if (!data) return failed ? notice(t('drops.failed'), { tone: 'error', action: button(t('drops.retry'), { kind: 'text', onclick: load }) }) : h('div', { class: 'drop-loading' }, loader(t('drops.loading')));
+    if (now.length) return section(t('drops.now.title'), t('drops.now.text'), now.map(hero));
+    if (active.length) return [...missing(), !running ? notice(t('drops.now.notRunningBefore')) : !missing().length && notice(t('drops.now.noSlot'), { action: button(t('drops.now.toPriority'), { href: '#rules/priority', kind: 'text' }) })];
+    if (stillOpen().length) return [notice(running ? t('drops.now.noneLive') : t('drops.now.notRunning')), ...missing()];
+    return h('div', { class: 'drop-empty' }, empty('redeem', t('drops.empty.title'), running ? t('drops.empty.text') : t('drops.empty.textStopped')), section(t('drops.need.title'), '', howTo()));
   });
-  wenn(aktionBox, [gruppen, stunde, jetzt.length > 0], () => gruppen.length > 0 && abschnitt(jetzt.length ? 'Läuft auch' : 'Offene Aktionen', jetzt.length ? 'Kommt dran, sobald ein Platz dafür frei wird.' : '', [...gruppen.map(aktion), spielkonto()]));
-  jetztBox.parentElement.classList.toggle('zwei', jetzt.length > 0 && gruppen.length > 0);
-  for (const fn of uhren) fn();
+  patch(alsoBox, [groups, hour, now.length > 0], () => groups.length > 0 && section(now.length ? t('drops.also.title') : t('drops.also.titleOnly'), now.length ? t('drops.also.text') : '', [...groups.map(campaign), accountNote()]));
+  nowBox.parentElement.classList.toggle('two', now.length > 0 && groups.length > 0);
+  for (const fn of live) fn();
 }
 
-// --- Noch zu holen --------------------------------------------------------------
-const MAX_OFFEN = 6;
-let alleOffenen = false;
-/** Was man noch bekommen kann, ohne das, was oben schon als laufend steht. Sortiert hat der Server, ältere Versionen liefern das Feld nicht. */
-const offene = () => (daten?.available ?? []).filter((a) => !daten.active.some((x) => x.campaign === a.campaign && x.name === a.reward));
-const inListe = (liste, n) => liste.some((s) => s.enabled && s.username === n.toLowerCase());
-/** 'frei' (überall), 'schaut', 'neu' (hinzugefügt, noch nicht gespeichert), 'wartet' oder 'fehlt' */
-function lage(a) {
-  if (!a.channels?.length) return 'frei';
-  if (S.state.slots?.some((s) => a.channels.some((n) => n.toLowerCase() === s.name))) return 'schaut';
-  if (a.channels.some((n) => inListe(S.saved.streamers, n))) return 'wartet';
-  return a.channels.some((n) => inListe(S.draft.streamers, n)) ? 'neu' : a.followed ? 'wartet' : 'fehlt';
+// --- Still to get ------------------------------------------------------------------
+const MOST = 6;
+let showAll = false;
+/** What can still be had, without what already stands above as running. The server has sorted it. */
+const stillOpen = () => (data?.available ?? []).filter((a) => !data.active.some((x) => x.campaign === a.campaign && x.name === a.reward));
+const listed = (streamers, name) => streamers.some((s) => s.enabled && s.username === name.toLowerCase());
+/** 'missing': none of its channels is in the own list, 'added': only since the last saving, '' otherwise */
+function channelState(a) {
+  if (!a.channels?.length || a.followed || a.channels.some((n) => listed(S.saved.streamers, n))) return '';
+  return a.channels.some((n) => listed(S.draft.streamers, n)) ? 'added' : 'missing';
 }
-/** Hängt Kanäle ans Ende der Favoriten. Gespeichert wird mit der Leiste unten. */
-function hinzufuegen(namen) {
-  for (const n of new Set(namen.map((x) => x.toLowerCase()))) {
-    const da = S.draft.streamers.find((s) => s.username === n);
-    if (da) da.enabled = true; else S.draft.streamers.push({ username: n, enabled: true, overrides: {} });
+/** What the hunter does for a reward. The server answers for the saved settings, changes that are not saved yet are put on top. */
+function huntState(a) {
+  const { state } = a.hunt ?? {}, skip = S.draft.hunt.skip;
+  if (!state) return '';
+  if (a.id && skip.includes(a.id)) return 'skipped';
+  if (!hunts()) return 'off';
+  if (!claims() || !hasRule()) return 'blocked';
+  if (state === 'skipped') return S.saved.hunt.skip.includes(a.id) ? 'pending' : 'searching';
+  return state === 'off' ? (loadedRev === S.rev ? 'pending' : 'searching') : state;
+}
+/** Puts channels at the end of the favorites. The bar at the bottom saves them. */
+function addChannels(names) {
+  names = [...new Set(names.map((n) => n.toLowerCase()))];
+  for (const n of names) {
+    const there = S.draft.streamers.find((s) => s.username === n);
+    if (there) there.enabled = true; else S.draft.streamers.push({ username: n, enabled: true, overrides: {} });
     S.draft.blacklist = S.draft.blacklist.filter((x) => x !== n);
   }
-  geaendert(); meldung(`${namen.length > 1 ? `${namen.length} Kanäle stehen` : `${namen[0]} steht`} am Ende deiner Favoriten. Jetzt noch speichern.`);
+  changed(); toast(t('drops.open.addedNow', { count: names.length, name: names[0] }));
 }
-const aufzaehlen = (namen) => { const n = namen.slice(0, 3).flatMap((x, i) => [i > 0 && ', ', kanalLink(x)]), rest = namen.length - 3; return rest > 0 ? [...n, ` und ${rest} ${rest > 1 ? 'weiteren' : 'weiterem'}`] : n; };
-function belohnung(a) {
-  const wie = lage(a), viele = a.channels?.length > 1, id = `${a.campaign}/${a.reward}`;
-  const dazu = (n) => { hinzufuegen([n]); [...offenBox.querySelectorAll('.drop-status')].find((e) => e.dataset.id === id)?.focus(); };
-  const plus = knopf(viele ? 'Einen Kanal hinzufügen' : 'Kanal hinzufügen', { icon: 'add', 'aria-haspopup': viele ? 'menu' : undefined, 'aria-label': viele ? undefined : `${a.channels?.[0]} hinzufügen`, onclick: () => (viele ? menue(plus, a.channels.slice(0, 12).map((n) => ({ text: n, icon: 'add', onclick: () => dazu(n) }))) : dazu(a.channels[0])) });
-  const [text, ton, i] = { schaut: ['Kanal wird gerade geschaut', 'primaer', 'visibility'], neu: ['Hinzugefügt', 'gut', 'check'], wartet: [`Wird geschaut, sobald ${viele ? 'einer davon' : 'er'} live ist`, 'leise', 'schedule'] }[wie] ?? [];
-  return zeile(a.reward, [h('span', { class: 'drop-zeit' }, [a.game ?? a.campaign, a.required && `${minuten(a.required)} zuschauen`, bis(a.ends_at)].filter(Boolean).join(', ')),
-    wie === 'frei' ? a.text && h('span', { class: 'drop-text' }, a.text) : h('span', {}, viele ? 'Nur auf diesen Kanälen: ' : 'Nur auf ', aufzaehlen(a.channels))],
-  { klasse: 'drop-offen', vorn: dropbild({ name: a.reward, image: a.image }), hinten: wie === 'fehlt' ? plus : text && h('span', { class: 'drop-status', tabIndex: -1, dataset: { id } }, etikett(text, ton, i)) });
+/** After a change the row is a new one: back to its last button, skip or hunt again. */
+const focusRow = (key) => [...openBox.querySelectorAll('.drop-reward')].find((e) => e.dataset.key === key)?.querySelector('.trailing button:last-of-type')?.focus();
+function setSkip(a, skip) {
+  S.draft.hunt.skip = S.draft.hunt.skip.filter((id) => id !== a.id); if (skip) S.draft.hunt.skip.push(a.id);
+  changed(); focusRow(rowKey(a));
 }
-function zeichneOffen() {
-  const alle = offene(), fehlend = [...new Set(alle.filter((a) => lage(a) === 'fehlt').map((a) => a.channels[0].toLowerCase()))].filter((n) => !S.draft.blacklist.includes(n));
-  wenn(offenBox, [alle, alle.map(lage), fehlend, alleOffenen, daten?.active.length > 0, Math.floor(Date.now() / 3600000)], () => alle.length > 0 && abschnitt('Noch zu holen', 'Viele Belohnungen gibt es nur auf bestimmten Kanälen. Fehlt so ein Kanal, kannst du ihn hier zu deinen Favoriten nehmen.', [
-    liste(alle.slice(0, alleOffenen ? undefined : MAX_OFFEN).map(belohnung)),
-    alle.length > MAX_OFFEN && !alleOffenen && knopf(`Weitere ${alle.length - MAX_OFFEN} zeigen`, { icon: 'expand_more', klasse: 'drop-mehr', onclick: () => { alleOffenen = true; zeichneOffen(); offenBox.querySelectorAll('.drop-offen')[MAX_OFFEN]?.querySelector('a, button')?.focus(); } }),
-    !daten.active.length && spielkonto(),
-  ], { aktionen: fehlend.length > 1 && knopf(`Alle ${fehlend.length} fehlenden Kanäle hinzufügen`, { icon: 'add', art: 'voll', title: fehlend.join(', '), onclick: () => { hinzufuegen(fehlend); offenBox.querySelector('.drop-status')?.focus(); } }) }));
+const rowKey = (a) => a.id ?? `${a.campaign}/${a.reward}`;
+function where(a) {
+  if (a.channels?.length) {
+    const links = a.channels.slice(0, 3).flatMap((n, i) => [i > 0 && ', ', channelLink(n)]), rest = a.channels.length - 3, all = rest > 0 ? rich('drops.open.andMore', { channels: links, count: rest }) : links;
+    return h('span', {}, a.channels.length > 1 ? rich('drops.open.onlyOnThese', { channels: all }) : rich('drops.open.onlyOn', { channels: all }));
+  }
+  const games = (a.categories ?? []).filter((g) => g !== a.game);
+  return games.length ? h('span', {}, t('drops.open.categories', { games: listOf(games) })) : a.text && !a.categories?.length && h('span', { class: 'drop-text' }, a.text);
+}
+const HUNT_ICONS = { watching: 'visibility', waiting: 'schedule', searching: 'search', paused: 'pause', skipped: 'block', off: 'visibility_off', blocked: 'warning', impossible: 'help', pending: 'save' };
+function huntLine(a, state) {
+  const { channel, until } = a.hunt, many = a.channels?.length > 1;
+  const text = {
+    watching: () => rich('drops.hunt.state.watching', { channel: channelLink(channel) }),
+    waiting: () => (many ? t('drops.hunt.state.waitingAny') : a.channels?.length ? t('drops.hunt.state.waitingFor', { channel: a.channels[0] }) : t('drops.hunt.state.waiting')),
+    searching: () => t('drops.hunt.state.searching'), paused: () => (until ? t('drops.hunt.state.paused', { when: dateTime(until * 1000) }) : t('drops.hunt.state.pausedOnly')), skipped: () => t('drops.hunt.state.skipped'),
+    off: () => t('drops.hunt.state.off'), blocked: () => t('drops.hunt.state.blocked'), impossible: () => t('drops.hunt.state.impossible'), pending: () => t('drops.hunt.state.pending'),
+  }[state];
+  if (!text) return null;
+  const line = h('span', { class: `hunt-line hunt-${state}` }, icon(HUNT_ICONS[state], { filled: true }), h('span', {}, text()));
+  if (state !== 'watching') return line;
+  const bar = wave(0, { text: t('drops.progressOf', { name: a.reward }) }), text2 = h('b');
+  openLive.push(() => {
+    const slot = S.state.slots?.find((s) => s.name === channel && s.drop?.name === a.reward), p = dropProgress({ required: a.required, minutes: slot?.drop.minutes ?? a.hunt.minutes ?? 0 });
+    text2.textContent = p.text; bar.set(p.share);
+  });
+  line.append(text2);
+  return [line, bar];
+}
+function reward(a) {
+  const own = channelState(a), many = a.channels?.length > 1, state = huntState(a), key = rowKey(a);
+  const add = (name) => { addChannels([name]); focusRow(key); };
+  const plus = own === 'missing' && button(many ? t('drops.open.addOne') : t('drops.open.add'), { icon: 'add', kind: 'text', 'aria-haspopup': many ? 'menu' : undefined, 'aria-label': many ? undefined : t('drops.open.addName', { name: a.channels[0] }),
+    onclick: () => (many ? menu(plus, a.channels.slice(0, 12).map((n) => ({ text: n, icon: 'add', onclick: () => add(n) }))) : add(a.channels[0])) });
+  const skipping = state === 'skipped', skip = a.id && !['', 'impossible', 'off', 'blocked'].includes(state)
+    && button(skipping ? t('drops.open.again') : t('drops.open.skip'), { kind: skipping ? 'tonal' : 'outlined', 'aria-label': skipping ? t('drops.open.againName', { name: a.reward }) : t('drops.open.skipName', { name: a.reward }), onclick: () => setSkip(a, !skipping) });
+  const facts = [a.game ?? a.campaign, a.required && t('drops.watchFor', { time: minutesText(a.required) }), timeLeft(a.ends_at)].filter(Boolean).join(', ');
+  return row(a.reward, [h('span', {}, facts), where(a)], {
+    class: `drop-reward ${skipping ? 'is-skipped' : ''}`, dataset: { key }, leading: dropImage({ name: a.reward, image: a.image }), below: state && huntLine(a, state),
+    trailing: (skip || plus || own === 'added') && [own === 'added' && tag(t('drops.open.added'), 'good', 'star'), plus, skip] });
+}
+function drawOpen() {
+  const all = stillOpen(), absent = [...new Set(all.filter((a) => channelState(a) === 'missing').map((a) => a.channels[0].toLowerCase()))].filter((n) => !S.draft.blacklist.includes(n));
+  const still = ({ hunt, ...a }) => [a, hunt?.channel, hunt?.until]; // the minutes move without building the row again
+  patch(openBox, [all.map(still), all.map(huntState), all.map(channelState), absent, showAll, data?.active.length > 0, Math.floor(Date.now() / 3600000)], () => {
+    openLive = [];
+    return all.length > 0 && section(t('drops.open.title'), t('drops.open.text'), [
+      list(all.slice(0, showAll ? undefined : MOST).map(reward)),
+      all.length > MOST && !showAll && button(t('drops.open.showMore', { count: all.length - MOST }), { icon: 'expand_more', class: 'drop-more', onclick: () => { showAll = true; drawOpen(); openBox.querySelectorAll('.drop-reward')[MOST]?.querySelector('a, button')?.focus(); } }),
+      !data.active.length && accountNote(),
+    ], { id: 'part-open', actions: absent.length > 1 && !hunts() && button(t('drops.open.addAll', { count: absent.length }), { icon: 'add', title: listOf(absent), onclick: () => addChannels(absent) }) });
+  });
+  openBox.parentElement?.classList.toggle('two', all.length > 0);
+  for (const fn of openLive) fn();
 }
 
-// --- Schon da -------------------------------------------------------------------
-/** Belohnungen mit Code sind nur geschafft: Einlösen kann sie der Miner nicht. Ist die Frist bekannt und vorbei, rutschen sie zu den übrigen. */
-const abholen = (e) => e.kind === 'belohnung' && !(e.ends_at && e.ends_at < Date.now() / 1000);
-function zeichneCodes() {
-  const codes = (daten?.earned ?? []).filter(abholen);
-  wenn(codeBox, [codes, new Date().toDateString()], () => codes.length > 0 && abschnitt('Geschafft, Code noch abholen', 'Klick im Inventar auf Twitch zuerst auf „Erhalten“, dann gib den Code auf der Einlöseseite ein. Ob du das schon getan hast, weiß das Panel nicht.',
-    liste(codes.map((c) => zeile(c.name, [c.campaign, c.ends_at ? bis(c.ends_at) : c.at && `Fertig seit ${datum(c.at * 1000, { day: 'numeric', month: 'long' })}`].filter(Boolean).flatMap((x, i) => (i ? [h('br'), x] : [x])), { klasse: 'drop-code', vorn: dropbild(c), hinten: c.url && c.url !== INVENTAR && extern('Zur Einlöseseite', c.url, { art: 'umriss' }) }))), { aktionen: extern('Inventar auf Twitch öffnen', INVENTAR, { art: 'voll' }) }));
+// --- Drop hunter -------------------------------------------------------------------
+const fold = (name) => name.trim().toLowerCase();
+const GAME_TONES = { open: 'good', nothing: 'quiet', not_found: 'warning', unknown: 'quiet', pending: 'primary' };
+/** State of a game. Those that are not saved yet do not have one. */
+function gameState(name) {
+  if (!S.saved.hunt.games.some((g) => fold(g) === fold(name))) return 'pending';
+  const { state } = data?.games?.find((g) => fold(g.name) === fold(name)) ?? {};
+  return state in GAME_TONES ? state : 'unknown';
 }
-/** Überschrift, unter der ein Drop steht: die letzten 7 Tage, dann nach Monat */
-function zeitraum(t) {
-  if (!t) return 'Ohne Datum';
-  const d = new Date(t * 1000), tag = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()), her = Math.round((tag(new Date()) - tag(d)) / 86400000);
-  return her < 7 ? 'Letzte 7 Tage' : datum(d, { month: 'long', year: 'numeric' });
-}
-const kachel = (d) => h('li', { class: 'drop-kachel', title: [d.campaign, d.at && new Date(d.at * 1000).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' })].filter(Boolean).join(', ') || undefined }, dropbild(d, 'l'), h('b', {}, d.name), h('span', {}, d.kind === 'belohnung' ? 'Frist vorbei' : d.game), d.at && h('time', { dateTime: new Date(d.at * 1000).toISOString() }, datum(d.at * 1000, { day: 'numeric', month: 'short' })));
-let galerie, filterBox;
-function zeichneDa() {
-  const alle = (daten?.earned ?? []).filter((e) => !abholen(e)), spiele = Object.entries(gruppiert(alle.filter((d) => d.game), (d) => d.game)).sort((a, b) => b[1].length - a[1].length);
-  if (!spiele.some(([s]) => s === suche.spiel)) suche.spiel = '';
-  daBox.hidden = !daten;
-  // Erst ab einer Reihe von Drops lohnt sich ein Filter; bei vielen Spielen wird aus den Chips eine Auswahl
-  wenn(filterBox, [alle.length > 8 && spiele.length > 1, spiele.map(([s, l]) => [s, l.length]), suche.spiel], () => alle.length > 8 && spiele.length > 1 && [
-    alle.length > 20 && suchfeld('Drop oder Spiel suchen', suche.text, (v) => { suche.text = v; zeichneDa(); }),
-    spiele.length > 7 ? auswahl([['', 'Alle Spiele'], ...spiele.map(([s, l]) => [s, `${s} (${l.length})`])], suche.spiel, (v) => { suche.spiel = v; zeichneDa(); }, { 'aria-label': 'Spiel' })
-      : h('div', { class: 'chips', role: 'group', 'aria-label': 'Nach Spiel filtern' }, spiele.map(([s, l]) => chip(`${s} ${l.length}`, { an: suche.spiel === s, onclick: () => { suche.spiel = suche.spiel === s ? '' : s; zeichneDa(); [...filterBox.querySelectorAll('.chip')].find((c) => c.textContent.startsWith(s))?.focus(); } })))]);
-  const wort = suche.text.trim().toLowerCase(), da = alle.filter((d) => (!suche.spiel || d.game === suche.spiel) && (!wort || [d.name, d.game, d.campaign].some((x) => x?.toLowerCase().includes(wort))));
-  wenn(galerie, [da, new Date().toDateString(), alle.length], () => {
-    if (!alle.length) return leer('stars', 'Noch nichts eingesammelt', 'Fertige Drops holt der Miner selbst ab. Danach stehen sie hier.', null, 'klee4');
-    if (!da.length) return h('p', { class: 'leise drop-nichts' }, 'Dazu gibt es keinen Drop.');
-    return Object.entries(gruppiert(da, (d) => zeitraum(d.at))).map(([titel, drops]) => h('section', { class: 'drop-monat', vars: { '--n': drops.length } }, h('h3', {}, titel), h('ul', {}, drops.map(kachel))));
+function drawGames() {
+  const { games } = S.draft.hunt, problems = games.map((_, i) => S.errors[`hunt.games.${i}`] ?? '');
+  patch(gamesBox, [games, games.map(gameState), problems], () => {
+    if (!games.length) return h('p', { class: 'quiet hunt-none' }, t('drops.hunt.games.empty'));
+    return list(games.map((name, i) => {
+      const state = gameState(name);
+      return row(name, problems[i] ? h('span', { class: 'error-text' }, problems[i]) : state === 'not_found' && t('drops.hunt.games.notFoundHint'), {
+        class: 'hunt-game', role: 'listitem', tabIndex: problems[i] ? -1 : undefined, 'aria-invalid': problems[i] ? 'true' : undefined,
+        trailing: [tag(t(`drops.hunt.games.${state}`), GAME_TONES[state]), iconButton('close', t('drops.hunt.games.remove', { name }), { onclick: () => removeGame(i) })] });
+    }), { role: 'list', 'aria-label': t('drops.hunt.games.title') });
   });
 }
-function zeichne() {
-  if (!jetztBox) return;
-  zeichneAktiv(); zeichneOffen(); zeichneCodes(); zeichneDa();
+function removeGame(i) {
+  const [name] = S.draft.hunt.games.splice(i, 1);
+  for (const path of Object.keys(S.errors)) if (path.startsWith('hunt.games')) delete S.errors[path];
+  changed();
+  toast(t('drops.hunt.games.removed', { name }));
+  (gamesBox.querySelectorAll('.hunt-game button')[Math.min(i, S.draft.hunt.games.length - 1)] ?? document.querySelector('.hunt-add input'))?.focus();
+}
+function hunter() {
+  const input = h('input', { name: 'game', maxLength: 100, autocomplete: 'off', spellcheck: false, placeholder: t('drops.hunt.games.placeholder'), 'aria-label': t('drops.hunt.games.label'), 'aria-describedby': 'hunt-problem', oninput: () => { problem.textContent = ''; } });
+  const problem = h('p', { class: 'error-text', id: 'hunt-problem', role: 'alert' });
+  const add = (e) => {
+    e.preventDefault();
+    const name = input.value.trim(), { games } = S.draft.hunt;
+    if (!name) return input.focus();
+    if (games.some((g) => fold(g) === fold(name))) { problem.textContent = t('drops.hunt.games.twice', { name }); return input.focus(); }
+    games.push(name); input.value = ''; changed(); input.focus();
+  };
+  gamesBox = track(h('div'), drawGames);
+  return section(t('drops.hunt.title'), t('drops.hunt.text'), [
+    list([field('hunt', { key: 'enabled', label: t('drops.hunt.enabled.label'), hint: t('drops.hunt.enabled.hint'), type: 'bool', icon: 'route' })]),
+    track(h('div', { class: 'hunt-games' }, h('div', { class: 'hunt-games-head' }, h('h3', {}, t('drops.hunt.games.title')), h('p', { class: 'quiet' }, t('drops.hunt.games.text'))), gamesBox,
+      h('form', { class: 'hunt-add', onsubmit: add }, h('span', { class: 'field' }, input), h('button', { class: 'btn btn-tonal btn-s' }, icon('add'), h('span', {}, t('drops.hunt.games.add')))), problem),
+    (el) => { el.classList.toggle('is-idle', !hunts()); if (S.errors['hunt.games']) problem.textContent = S.errors['hunt.games']; }),
+  ], { id: 'part-hunt' });
+}
+
+// --- Already there -----------------------------------------------------------------
+/** Rewards with a code are only completed: the miner cannot redeem them. Once the deadline is over they move to the others. */
+const toPickUp = (e) => e.kind !== 'drop' && !(e.ends_at && e.ends_at < Date.now() / 1000);
+function drawCodes() {
+  const codes = (data?.earned ?? []).filter(toPickUp);
+  patch(codesBox, [codes, new Date().toDateString()], () => codes.length > 0 && section(t('drops.codes.title'), t('drops.codes.text'),
+    list(codes.map((c) => row(c.name, lines([c.campaign, c.ends_at ? timeLeft(c.ends_at) : c.at && t('drops.codes.done', { date: date(c.at * 1000, { day: 'numeric', month: 'long' }) })]), { class: 'drop-code', leading: dropImage(c), trailing: c.url && c.url !== INVENTORY && external(t('drops.codes.redeem'), c.url, { kind: 'outlined' }) }))), { actions: external(t('drops.codes.inventory'), INVENTORY, { kind: 'filled' }) }));
+}
+/** Heading a drop stands under: the last 7 days, then by month */
+function period(at) {
+  if (!at) return t('drops.earned.noDate');
+  const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()), age = Math.round((day(new Date()) - day(d)) / 86400000);
+  return age < 7 ? t('drops.earned.week') : date(d, { month: 'long', year: 'numeric' });
+}
+const tile = (d) => h('li', { class: 'drop-tile', title: [d.campaign, d.at && dateTime(d.at * 1000, { dateStyle: 'long', timeStyle: 'short' })].filter(Boolean).join(', ') || undefined }, dropImage(d, 'l'), h('b', {}, d.name), h('span', {}, d.kind !== 'drop' ? t('drops.earned.deadline') : d.game), d.at && h('time', { dateTime: new Date(d.at * 1000).toISOString() }, date(d.at * 1000, { day: 'numeric', month: 'short' })));
+let gallery, filterBox;
+function drawEarned() {
+  const all = (data?.earned ?? []).filter((e) => !toPickUp(e)), games = Object.entries(groupBy(all.filter((d) => d.game), (d) => d.game)).sort((a, b) => b[1].length - a[1].length);
+  if (!games.some(([g]) => g === filter.game)) filter.game = '';
+  earnedBox.hidden = !data;
+  // A filter only pays off with a row of drops; with many games the chips become a drop-down
+  patch(filterBox, [all.length > 8 && games.length > 1, games.map(([g, l]) => [g, l.length]), filter.game], () => all.length > 8 && games.length > 1 && [
+    all.length > 20 && searchField(t('drops.earned.search'), filter.text, (v) => { filter.text = v; drawEarned(); }),
+    games.length > 7 ? select([['', t('drops.earned.allGames')], ...games.map(([g, l]) => [g, `${g} (${num(l.length)})`])], filter.game, (v) => { filter.game = v; drawEarned(); }, { 'aria-label': t('drops.earned.game') })
+      : h('div', { class: 'chips', role: 'group', 'aria-label': t('drops.earned.filter') }, games.map(([g, l]) => chip(`${g} ${num(l.length)}`, { on: filter.game === g, onclick: () => { filter.game = filter.game === g ? '' : g; drawEarned(); [...filterBox.querySelectorAll('.chip')].find((c) => c.textContent.startsWith(g))?.focus(); } })))]);
+  const word = filter.text.trim().toLowerCase(), found = all.filter((d) => (!filter.game || d.game === filter.game) && (!word || [d.name, d.game, d.campaign].some((x) => x?.toLowerCase().includes(word))));
+  patch(gallery, [found, new Date().toDateString(), all.length], () => {
+    if (!all.length) return empty('stars', t('drops.earned.empty.title'), t('drops.earned.empty.text'), null, 'clover4');
+    if (!found.length) return h('p', { class: 'quiet' }, t('drops.earned.noMatch'));
+    return Object.entries(groupBy(found, (d) => period(d.at))).map(([title, drops]) => h('section', { class: 'drop-period', vars: { '--n': drops.length } }, h('h3', {}, title), h('ul', {}, drops.map(tile))));
+  });
+}
+function draw() {
+  if (!nowBox) return;
+  drawActive(); drawOpen(); drawGames(); drawCodes(); drawEarned();
 }
 
 export default {
-  titel: 'Drops', icon: 'redeem', intro: 'Was gerade läuft, was es noch gibt und was du schon hast.',
-  bauen() {
-    jetztBox = h('div', { class: 'stapel' }); aktionBox = h('div', { class: 'stapel' }); offenBox = lebendig(h('div', { class: 'drop-offene' }), zeichneOffen); codeBox = h('div', { class: 'drop-codes' }); alleOffenen = false; galerie = h('div', { class: 'drop-galerie' }); filterBox = h('div', { class: 'drop-filter' });
-    daBox = abschnitt('Schon eingesammelt', 'Fertige Drops löst der Miner selbst ein.', [filterBox, galerie]);
-    return [h('div', { class: 'drop-oben' }, jetztBox, aktionBox), offenBox, codeBox, daBox];
+  icon: 'redeem',
+  build({ part, rest }) {
+    showAll = false; jumpWhenLoaded = data ? '' : part;
+    nowBox = h('div', { class: 'stack' }); alsoBox = h('div', { class: 'stack' }); openBox = h('div', { class: 'drop-open' }); codesBox = h('div', { class: 'drop-codes' }); gallery = h('div', { class: 'drop-gallery' }); filterBox = h('div', { class: 'drop-filter' });
+    earnedBox = section(t('drops.earned.title'), t('drops.earned.text'), [filterBox, gallery]);
+    const middle = h('div', { class: 'drop-middle' }, openBox, hunter());
+    track(openBox, drawOpen); jumpTo(part, rest);
+    return [h('div', { class: 'drop-top' }, nowBox, alsoBox), middle, codesBox, earnedBox];
   },
-  stand() { zeichne(); if (Date.now() - geholt > 60000) lade(); },
+  update() { draw(); if (Date.now() - loadedAt > 60000 || loadedRev !== S.rev) load(); },
 };

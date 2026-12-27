@@ -1,133 +1,152 @@
-// Rahmen des Panels: Navigation, Kopfleiste mit Status, Hinweise, Speichern-Leiste und Seitenwechsel.
-import { h, api, beiAbmeldung, nf, wenn } from './dom.js';
-import { S, auf, rufe, laden, aktualisieren, changes, speichern, verwerfen, fertigGeladen } from './zustand.js';
-import { T } from './texte.js';
-import { icon, knopf, iconknopf, frage, menue, blatt, meldung, liste, zeile } from './ui.js';
-import { laden as ladeform, welle } from './formen.js';
-import { faerben, vorfaerben } from './farbe.js';
-import uebersicht from './pages/uebersicht.js';
-import kanaele from './pages/kanaele.js';
+// Frame of the panel: navigation, top bar with status, banners, save bar and changing pages.
+import { h, api, onSignedOut, patch } from './dom.js';
+import { rich, setLang, t } from './i18n.js';
+import { S, on, emit, load, refresh, changes, save, discard, loadedCount } from './store.js';
+import { status as statusOf } from './labels.js';
+import { icon, button, iconButton, ask, menu, sheet, toast, list, row } from './ui.js';
+import { loader, wave } from './shapes.js';
+import { applyColors, applyStoredColors, onColors } from './color.js';
+import { logo, showTabIcon, uploadedLogo } from './logo.js';
+import { pref } from './prefs.js';
+import overview from './pages/overview.js';
+import channels from './pages/channels.js';
 import drops from './pages/drops.js';
-import sammeln from './pages/sammeln.js';
-import wetten from './pages/wetten.js';
-import meldungen from './pages/meldungen.js';
-import protokoll from './pages/protokoll.js';
+import bets from './pages/bets.js';
+import rules from './pages/rules.js';
+import alerts from './pages/alerts.js';
+import log from './pages/log.js';
 import system from './pages/system.js';
-import { anmelden } from './pages/anmelden.js';
+import { login } from './pages/login.js';
 
-/** Eine Seite: { titel, icon, intro, bauen({ teil, rest }) → Elemente, stand() (optional, alle 5 Sekunden) } */
-const SEITEN = { uebersicht, kanaele, drops, wetten, sammeln, meldungen, protokoll, system };
-const UNTEN = ['uebersicht', 'kanaele', 'drops', 'wetten']; // auf dem Handy, der Rest steckt hinter „Mehr“
+/** A page: { icon, build({ part, rest }) → elements, update() (optional, every 5 seconds) }. Title and intro are common.nav.<page>. */
+const PAGES = { overview, channels, drops, bets, rules, alerts, log, system };
+const BOTTOM = ['overview', 'channels', 'drops', 'bets']; // on the phone, the rest is behind "More"
+const titleOf = (page) => t(`common.nav.${page}.title`), introOf = (page) => t(`common.nav.${page}.intro`);
 const $app = document.getElementById('app');
-const logo = () => (S.saved?.appearance.logo || '/static/icon.svg');
+/** The uploaded logo or ''. S.logo is for the time before signing in. pref('logo') remembers for the start screen which one it was. */
+const ownLogo = () => S.saved?.appearance.logo ?? S.logo ?? (pref('logo') === 'uploaded' ? '/logo' : '');
 
-// --- Miner steuern ----------------------------------------------------------
-export async function steuern(aktion, text) {
-  try { await api(`miner/${aktion}`, 'POST', {}); meldung(text); setTimeout(aktualisieren, 1500); } catch (e) { meldung(e.message); }
+// --- Control the miner --------------------------------------------------------
+export async function control(action, text) {
+  try { await api(`miner/${action}`, 'POST', {}); toast(text); setTimeout(refresh, 1500); } catch (e) { toast(e.message); }
 }
-async function neustart() {
-  const n = S.state.total ?? 0;
-  if (await frage('Miner neu starten?', `Er lädt danach alle Kanäle neu${n > 20 ? `, bei ${nf.format(n)} Kanälen dauert das etwa ${Math.max(1, Math.round((n * 2) / 60))} Minuten` : ''}. In der Zeit sammelt er nichts. Punkte und Laufzeit bleiben erhalten.`, 'Neu starten', { icon: 'restart_alt' })) steuern('restart', 'Der Miner startet neu.');
+async function restart() {
+  const n = S.state.total ?? 0, text = n > 20 ? t('common.miner.restartTextLong', { count: Math.max(1, Math.round((n * 2) / 60)), channels: n }) : t('common.miner.restartText');
+  if (await ask(t('common.miner.restartTitle'), text, t('common.miner.restart'), { icon: 'restart_alt' })) control('restart', t('common.miner.restarting'));
 }
-const anmeldenBeiTwitch = () => steuern('relogin', 'Gleich erscheint hier ein neuer Code.');
-async function stopp() {
-  if (await frage('Miner stoppen?', 'Er sammelt nichts mehr, bis du ihn wieder startest.', 'Stoppen', { gefahr: true, icon: 'stop' })) steuern('stop', 'Der Miner wird gestoppt.');
+const signInToTwitch = () => control('relogin', t('common.miner.codeComing'));
+async function stop() {
+  if (await ask(t('common.miner.stopTitle'), t('common.miner.stopText'), t('common.miner.stop'), { danger: true, icon: 'stop' })) control('stop', t('common.miner.stopping'));
 }
 
-// --- Rahmen -----------------------------------------------------------------
-let inhalt, titel, intro, status, banner, sparleiste, nav;
-function rahmen() {
-  const ziel = (k) => h('a', { href: `#${k}`, class: 'ziel', dataset: { seite: k } }, h('span', { class: 'ziel-icon' }, icon(SEITEN[k].icon), icon(SEITEN[k].icon, { voll: true })), h('span', { class: 'ziel-text' }, SEITEN[k].titel));
-  const mehr = h('button', { type: 'button', class: 'ziel mehr', 'aria-haspopup': 'dialog', onclick: () => blatt('Mehr', (zu) => liste(Object.keys(SEITEN).filter((k) => !UNTEN.includes(k)).map((k) => zeile(SEITEN[k].titel, SEITEN[k].intro, { href: `#${k}`, onclick: zu, vorn: icon(SEITEN[k].icon), hinten: icon('chevron_right'), klasse: k === S.seite ? 'gewaehlt' : '' }))), { klasse: 'niedrig' }) },
-    h('span', { class: 'ziel-icon' }, icon('more_horiz'), icon('more_horiz')), h('span', { class: 'ziel-text' }, 'Mehr'));
-  nav = h('nav', { class: 'navigation', 'aria-label': 'Bereiche' },
-    h('a', { class: 'marke', href: '#uebersicht' }, h('img', { src: logo(), alt: '' }), h('span', {}, S.saved.appearance.name)), Object.keys(SEITEN).map(ziel), mehr);
-  titel = h('h1', { tabIndex: -1 }); intro = h('p'); status = h('div', { class: 'status' }); banner = h('div', { id: 'banner' }); inhalt = h('div', { id: 'seite' });
-  const zahl = h('span', { role: 'status' }), sichern = knopf('Speichern', { icon: 'check', art: 'voll', onclick: async () => { sichern.lastChild.textContent = 'Speichert …'; sichern.setAttribute('aria-busy', 'true'); await speichern(); sichern.lastChild.textContent = 'Speichern'; sichern.removeAttribute('aria-busy'); leiste(); } });
-  sparleiste = h('div', { class: 'sparleiste', hidden: true, role: 'region', 'aria-label': 'Ungespeicherte Änderungen' }, zahl, knopf('Verwerfen', { art: 'text', onclick: verwerfen }), sichern);
-  sparleiste.zahl = zahl;
-  document.title = S.saved.appearance.name; document.querySelector('link[rel=icon]').href = logo();
-  $app.className = 'rahmen';
-  $app.replaceChildren(nav, h('main', {}, h('header', { class: 'kopfleiste' }, h('div', { class: 'kopftext' }, titel, intro), status), banner, inhalt), sparleiste);
+// --- Frame --------------------------------------------------------------------
+let content, title, intro, status, banners, saveBar, nav;
+function buildFrame() {
+  const item = (k) => h('a', { href: `#${k}`, class: 'nav-item', dataset: { page: k } }, h('span', { class: 'nav-icon' }, icon(PAGES[k].icon), icon(PAGES[k].icon, { filled: true })), h('span', { class: 'nav-text' }, titleOf(k)));
+  const more = h('button', { type: 'button', class: 'nav-item more', 'aria-haspopup': 'dialog', onclick: () => sheet(t('common.nav.more'), (close) => list(Object.keys(PAGES).filter((k) => !BOTTOM.includes(k)).map((k) => row(titleOf(k), introOf(k), { href: `#${k}`, onclick: close, leading: icon(PAGES[k].icon), trailing: icon('chevron_right'), class: k === S.page ? 'selected' : '' }))), { class: 'short' }) },
+    h('span', { class: 'nav-icon' }, icon('more_horiz'), icon('more_horiz')), h('span', { class: 'nav-text' }, t('common.nav.more')));
+  nav = h('nav', { class: 'nav', 'aria-label': t('common.nav.label') },
+    h('a', { class: 'brand', href: '#overview' }, logo({ image: ownLogo() }), h('span', {}, S.saved.appearance.name)), Object.keys(PAGES).map(item), more);
+  title = h('h1', { tabIndex: -1 }); intro = h('p'); status = h('div', { class: 'status' }); banners = h('div', { id: 'banners' }); content = h('div', { id: 'page' });
+  const label = (busy) => t(busy ? 'common.saveBar.saving' : 'common.saveBar.save'), count = h('span', { role: 'status' });
+  const saveButton = button(label(), { icon: 'check', kind: 'filled', onclick: async () => { saveButton.lastChild.textContent = label(true); saveButton.setAttribute('aria-busy', 'true'); await save(); saveButton.lastChild.textContent = label(); saveButton.removeAttribute('aria-busy'); showSaveBar(); } });
+  saveBar = h('div', { class: 'save-bar', hidden: true, role: 'region', 'aria-label': t('common.saveBar.label') }, count, button(t('common.saveBar.discard'), { kind: 'text', onclick: discard }), saveButton);
+  saveBar.count = count;
+  document.title = S.saved.appearance.name; pref('logo', ownLogo() ? 'uploaded' : 'miner');
+  $app.className = 'shell';
+  $app.replaceChildren(nav, h('main', {}, h('header', { class: 'top-bar' }, h('div', { class: 'top-bar-text' }, title, intro), status), banners, content), saveBar);
 }
-function leiste() {
-  const n = changes().length, fehler = Object.keys(S.errors).length;
-  if (n) sparleiste.zahl.textContent = fehler ? `${fehler} Eingabe${fehler > 1 ? 'n' : ''} prüfen` : `${n} Änderung${n > 1 ? 'en' : ''}`;
-  sparleiste.hidden = !n; $app.classList.toggle('mit-leiste', n > 0);
+function showSaveBar() {
+  const n = changes().length, errors = Object.keys(S.errors).length;
+  if (n) saveBar.count.textContent = errors ? t('common.saveBar.errors', { count: errors }) : t('common.saveBar.changes', { count: n });
+  saveBar.hidden = !n; $app.classList.toggle('has-save-bar', n > 0);
 }
-function zeigeStatus() {
-  const st = S.state, neu = !S.saved.username && st.status === 'error', [text, ton] = neu ? ['Einrichten', 'warn'] : st.login_problem && st.status === 'running' ? ['Anmeldung nötig', 'bad'] : T.status[st.status] ?? T.status.offline, pause = st.status === 'paused';
-  wenn(status, [text, pause], () => {
-    if (pause) return knopf('Starten', { icon: 'play_arrow', art: 'voll', onclick: () => steuern('start', 'Der Miner startet.') });
-    const pfeil = iconknopf('expand_more', 'Miner steuern', { art: 'tonal', klasse: 'spalt-rechts', 'aria-haspopup': 'menu', onclick: () => menue(pfeil, [{ text: 'Neu starten', icon: 'restart_alt', onclick: neustart }, { text: 'Stoppen', icon: 'stop', gefahr: true, onclick: stopp }]) });
-    return h('div', { class: 'spaltknopf' }, h('span', { class: `lage l-${ton || 'leise'}`, role: 'status' }, h('i'), h('span', {}, text)), pfeil);
+function showStatus() {
+  const st = S.state, isNew = !S.saved.username && st.status === 'error', [text, tone] = isNew ? [t('common.status.setUp'), 'warning'] : st.login_problem && st.status === 'running' ? [t('common.status.signInNeeded'), 'error'] : statusOf(st.status), paused = st.status === 'paused';
+  patch(status, [text, paused], () => {
+    if (paused) return button(t('common.miner.start'), { icon: 'play_arrow', kind: 'filled', onclick: () => control('start', t('common.miner.starting')) });
+    const arrow = iconButton('expand_more', t('common.miner.menu'), { kind: 'tonal', class: 'split-end', 'aria-haspopup': 'menu', onclick: () => menu(arrow, [{ text: t('common.miner.restart'), icon: 'restart_alt', onclick: restart }, { text: t('common.miner.stop'), icon: 'stop', danger: true, onclick: stop }]) });
+    return h('div', { class: 'split-btn' }, h('span', { class: `status-pill status-${tone}`, role: 'status' }, h('i'), h('span', {}, text)), arrow);
   });
-  const kasten = (ton2, i, kopf, rest, aktion) => h('section', { class: `ansage a-${ton2}` }, i, h('div', {}, h('b', {}, kopf), rest && h('div', {}, rest)), aktion);
-  const n = fertigGeladen(), gefunden = (st.streamers ?? []).length, abgelaufen = st.status === 'login' && Boolean(st.login_expires) && st.now > st.login_expires, problem = st.login_problem === true && st.status !== 'login';
-  wenn(banner, [S.saved.username, st.status, st.progress, st.status === 'loading' && [n, gefunden], st.pending, st.waiting, st.login_code, st.error, abgelaufen, problem], () => [
-    abgelaufen && kasten('primaer', icon('key', { voll: true }), 'Der Code ist abgelaufen', 'Twitch-Codes gelten nur eine halbe Stunde. Hol dir einen neuen und gib ihn gleich ein.', knopf('Neuen Code holen', { art: 'voll', icon: 'restart_alt', onclick: anmeldenBeiTwitch })),
-    problem && kasten('fehler', icon('key', { voll: true }), 'Twitch nimmt die Anmeldung nicht mehr an', 'Das passiert zum Beispiel, wenn du dein Twitch-Passwort änderst. Bis du dich neu anmeldest, sammelt der Miner nichts.', knopf('Neu anmelden', { art: 'voll', onclick: anmeldenBeiTwitch })),
-    st.status === 'login' && !abgelaufen && kasten('primaer', icon('key', { voll: true }), 'Bei Twitch anmelden', ['Öffne ', h('a', { href: 'https://www.twitch.tv/activate', target: '_blank', rel: 'noreferrer' }, 'twitch.tv/activate'), ' und gib diesen Code ein:', h('output', { class: 'code' }, st.login_code)],
-      iconknopf('content_copy', 'Code kopieren', { art: 'voll', onclick: async () => { try { await navigator.clipboard.writeText(st.login_code); meldung('Code kopiert.'); } catch { meldung('Kopieren ging nicht. Bitte abtippen.'); } } })),
-    st.status === 'loading' && kasten('leise', ladeform('Kanäle werden geladen', 's'), `Kanäle werden geladen: ${st.progress} %`, [n ? `${nf.format(n)} von ${nf.format(st.total)} fertig. ` : `Schritt 1 von 2: ${nf.format(gefunden)} von ${nf.format(st.total)} gefunden. `, 'Danach geht das Sammeln los.', welle(st.progress / 100, { text: 'Kanäle werden geladen' })]),
-    !S.saved.username && kasten('primaer', icon('person', { voll: true }), 'Fast fertig', 'Trage deinen Twitch-Benutzernamen ein und speichere. Danach erscheint hier ein Code für die Anmeldung bei Twitch.', knopf('Zum Benutzernamen', { art: 'voll', href: '#system/konto' })),
-    S.saved.username && st.status === 'error' && kasten('fehler', icon('error', { voll: true }), 'Der Miner kann nicht starten', st.error),
-    st.status === 'offline' && kasten('fehler', icon('cloud_off', { voll: true }), 'Der Miner antwortet nicht', 'Prüfe auf dem Server mit „docker compose ps“, ob er läuft.'),
-    st.waiting && kasten('leise', icon('hourglass_top', { voll: true }), 'Neue Einstellungen warten', 'Sie gelten, sobald alle Kanäle geladen sind.'),
-    st.pending?.length > 0 && !pause && kasten('leise', icon('restart_alt'), `Erst nach einem Neustart aktiv: ${st.pending.join(', ')}`, 'Alles andere gilt schon.', knopf('Neu starten', { onclick: neustart })),
+  const banner = (tone2, image, head, text2, action) => h('section', { class: `banner banner-${tone2}` }, image, h('div', {}, h('b', {}, head), text2 && h('div', {}, text2)), action);
+  const T = (key, params) => t(`common.banner.${key}`, params), sign = (name) => icon(name, { filled: true });
+  const done = loadedCount(), found = (st.streamers ?? []).length, expired = st.status === 'login' && Boolean(st.login_expires) && st.now > st.login_expires, rejected = st.login_problem === true && st.status !== 'login';
+  patch(banners, [S.saved.username, st.status, st.progress, st.status === 'loading' && [done, found], st.pending, st.waiting, st.login_code, st.error, expired, rejected], () => [
+    expired && banner('primary', sign('key'), T('codeExpired.title'), T('codeExpired.text'), button(T('codeExpired.action'), { kind: 'filled', icon: 'restart_alt', onclick: signInToTwitch })),
+    rejected && banner('error', sign('key'), T('rejected.title'), T('rejected.text'), button(T('rejected.action'), { kind: 'filled', onclick: signInToTwitch })),
+    st.status === 'login' && !expired && banner('primary', sign('key'), T('signIn.title'), [rich('common.banner.signIn.text', { link: h('a', { href: 'https://www.twitch.tv/activate', target: '_blank', rel: 'noreferrer' }, 'twitch.tv/activate') }), h('output', { class: 'code' }, st.login_code)],
+      iconButton('content_copy', T('signIn.copy'), { kind: 'filled', onclick: async () => { try { await navigator.clipboard.writeText(st.login_code); toast(T('signIn.copied')); } catch { toast(T('signIn.copyFailed')); } } })),
+    st.status === 'loading' && banner('quiet', loader(T('loading.name'), 's'), T('loading.title', { percent: st.progress }), [`${done ? T('loading.done', { done, total: st.total }) : T('loading.step', { found, total: st.total })} ${T('loading.next')}`, wave(st.progress / 100, { text: T('loading.name') })]),
+    !S.saved.username && banner('primary', sign('person'), T('setUp.title'), T('setUp.text'), button(T('setUp.action'), { kind: 'filled', href: '#system/account' })),
+    S.saved.username && st.status === 'error' && banner('error', sign('error'), T('cannotStart'), st.error),
+    st.status === 'offline' && banner('error', sign('cloud_off'), T('offline.title'), T('offline.text')),
+    st.waiting && banner('quiet', sign('hourglass_top'), T('waiting.title'), T('waiting.text')),
+    st.pending?.length > 0 && !paused && banner('quiet', icon('restart_alt'), T('pending.title', { list: st.pending.join(', ') }), T('pending.text'), button(t('common.miner.restart'), { onclick: restart })),
   ]);
 }
 
-// --- Seitenwechsel ------------------------------------------------------------
-let gezeigt = '';
-/** Baut die Seite neu und rollt nach y. */
-function seiteBauen(y = 0) {
-  const seite = SEITEN[S.seite];
-  titel.textContent = seite.titel; intro.textContent = seite.intro ?? ''; intro.hidden = !seite.intro;
-  inhalt.className = `seite s-${S.seite}`; inhalt.replaceChildren(...[seite.bauen({ teil: S.teil, rest: S.rest })].flat(9).filter(Boolean));
-  for (const a of nav.querySelectorAll('.ziel')) { const an = a.dataset.seite === S.seite || (a.classList.contains('mehr') && !UNTEN.includes(S.seite)); if (an) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  zeigeStatus(); leiste(); seite.stand?.(); rufe('seite');
+// --- Changing pages -------------------------------------------------------------
+let shown = '';
+/** Builds the page and scrolls to y. */
+function buildPage(y = 0) {
+  const page = PAGES[S.page];
+  title.textContent = titleOf(S.page); intro.textContent = introOf(S.page); intro.hidden = !intro.textContent;
+  content.className = `page page-${S.page}`; content.replaceChildren(...[page.build({ part: S.part, rest: S.rest })].flat(9).filter(Boolean));
+  for (const a of nav.querySelectorAll('.nav-item')) { const here = a.dataset.page === S.page || (a.classList.contains('more') && !BOTTOM.includes(S.page)); if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  showStatus(); showSaveBar(); page.update?.(); emit('page');
   scrollTo(0, y);
 }
-// Nach dem Speichern oder Verwerfen entsteht die Seite neu. Fokus und Stelle sollen bleiben, deshalb merkt sich das Panel, woran es ein Bedienelement wiedererkennt.
-const kennung = (el) => ({ tag: el.tagName, pfad: el.closest('[data-pfad]')?.dataset.pfad, name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 80) });
-let zuletzt = null; // das letzte Bedienelement auf der Seite: Dorthin geht es nach „Speichern“ zurück, die Leiste ist dann weg
-$app.addEventListener('focusin', (e) => { if (inhalt?.contains(e.target)) zuletzt = kennung(e.target); });
-function fokussiere(k) {
-  const alle = [...$app.querySelectorAll(k.tag)].filter((el) => el.closest('[data-pfad]')?.dataset.pfad === k.pfad), el = alle.find((x) => kennung(x).name === k.name) ?? (k.pfad ? alle[0] : null);
-  const tippt = el?.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea') && matchMedia('(pointer: coarse)').matches; // sonst ginge auf dem Handy die Tastatur auf
-  (el && !tippt && !el.disabled ? el : titel).focus({ preventScroll: true });
+// The page is built again after saving or discarding. Focus and position should stay, so the panel remembers how to recognize a control.
+const signature = (el) => ({ tag: el.tagName, path: el.closest('[data-path]')?.dataset.path, name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 80) });
+let lastUsed = null; // the last control on the page: focus returns there after "Save", because the bar is gone then
+$app.addEventListener('focusin', (e) => { if (content?.contains(e.target)) lastUsed = signature(e.target); });
+function focusOn(wanted) {
+  const all = [...$app.querySelectorAll(wanted.tag)].filter((el) => el.closest('[data-path]')?.dataset.path === wanted.path), el = all.find((x) => signature(x).name === wanted.name) ?? (wanted.path ? all[0] : null);
+  const typing = el?.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea') && matchMedia('(pointer: coarse)').matches; // otherwise the keyboard would open on phones
+  (el && !typing && !el.disabled ? el : title).focus({ preventScroll: true });
 }
-function weg() {
-  const [seite, teil = '', rest = ''] = location.hash.slice(1).split('/').map((t) => { try { return decodeURIComponent(t); } catch { return ''; } }); // „%“ allein ist keine gültige Adresse
-  S.seite = SEITEN[seite] ? seite : 'uebersicht'; S.teil = teil; S.rest = rest;
+/** Addresses of earlier versions, so that bookmarks keep working */
+const OLD_PAGES = { uebersicht: 'overview', kanaele: 'channels', wetten: 'bets', sammeln: 'rules', meldungen: 'alerts', protokoll: 'log' };
+const OLD_PARTS = {
+  overview: { tage: 'daily', verlauf: 'history', liste: 'channels' }, channels: { liste: 'favorites', gefolgt: 'followed', ignoriert: 'ignored' },
+  bets: { bilanz: 'results', einsatz: 'strategy', hoehe: 'stake', zeitpunkt: 'timing' }, rules: { vorrang: 'priority', was: 'collect' },
+  system: { aussehen: 'appearance', konto: 'account', sicherung: 'backup', protokoll: 'logs', mehr: 'more' },
+};
+function route() {
+  let [page, part = '', rest = ''] = location.hash.slice(1).split('/').map((s) => { try { return decodeURIComponent(s); } catch { return ''; } }); // a lone "%" is not a valid address
+  const was = `${page}/${part}`; page = OLD_PAGES[page] ?? page; part = OLD_PARTS[page]?.[part] ?? part;
+  if (`${page}/${part}` !== was) history.replaceState(null, '', `#${[page, part, rest].filter(Boolean).map(encodeURIComponent).join('/')}`);
+  S.page = PAGES[page] ? page : 'overview'; S.part = part; S.rest = rest;
   if (!S.meta) return;
-  const gleich = gezeigt === S.seite, erstes = !gezeigt; gezeigt = S.seite; if (!gleich) zuletzt = null;
-  if (gleich || erstes || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) seiteBauen(gleich ? scrollY : 0);
-  else { const w = document.startViewTransition(() => seiteBauen()); w.ready.catch(() => {}); w.finished.catch(() => {}); } // abgebrochene Übergänge sind harmlos
-  aktualisieren();
+  const same = shown === S.page, first = !shown; shown = S.page; if (!same) lastUsed = null;
+  if (same || first || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) buildPage(same ? scrollY : 0);
+  else { const move = document.startViewTransition(() => buildPage()); move.ready.catch(() => {}); move.finished.catch(() => {}); } // interrupted transitions are harmless
+  refresh();
 }
-addEventListener('hashchange', weg);
-auf('stand', () => { zeigeStatus(); SEITEN[S.seite].stand?.(); });
-auf('entwurf', leiste);
-auf('gespeichert', () => {
-  const y = scrollY, an = document.activeElement, fokus = sparleiste.contains(an) ? zuletzt ?? kennung(titel) : $app.contains(an) ? kennung(an) : null; // vor rahmen(): Danach ist die Seite kurz leer
-  faerben(S.draft.appearance); rahmen(); gezeigt = S.seite; seiteBauen(y);
-  if (fokus) fokussiere(fokus);
-});
+addEventListener('hashchange', route);
+on('state', () => { showStatus(); PAGES[S.page].update?.(); });
+on('draft', showSaveBar);
+/** Builds everything again, after saving or discarding and as soon as another language is chosen. */
+function rebuild() {
+  const y = scrollY, active = document.activeElement, focus = saveBar.contains(active) ? lastUsed ?? signature(title) : $app.contains(active) ? signature(active) : null; // before buildFrame(): the page is empty for a moment then
+  const { appearance } = S.draft; setLang(appearance.language); applyColors(appearance); buildFrame(); shown = S.page; buildPage(y);
+  if (focus) focusOn(focus);
+}
+on('saved', rebuild); on('language', rebuild);
 addEventListener('beforeunload', (e) => { if (S.meta && changes().length) e.preventDefault(); });
 
 async function start() {
-  await laden(); faerben(S.saved.appearance); rahmen(); weg();
+  await load(); setLang(S.saved.appearance.language); applyColors(S.saved.appearance); buildFrame(); route();
 }
-beiAbmeldung(() => { S.meta = null; gezeigt = ''; anmelden($app, start); });
-vorfaerben();
-$app.replaceChildren(h('div', { class: 'start' }, ladeform('Panel wird geladen', 'l')));
+onSignedOut(() => { S.meta = null; shown = ''; login($app, start); });
+onColors((look) => showTabIcon(ownLogo(), look)); applyStoredColors();
+$app.replaceChildren(h('div', { class: 'splash' }, pref('logo') && logo({ image: ownLogo(), size: 128, mood: 'awake' }), loader(t('common.starting'), pref('logo') ? 'm' : 'l')));
 (async () => {
   try {
-    const me = await api('me'); S.name = me.name; faerben(me); document.title = me.name;
-    if (me.logged_in) await start(); else anmelden($app, start);
-  } catch (e) { if (e.status !== 401) $app.replaceChildren(h('div', { class: 'start' }, h('p', {}, 'Das Panel ist gerade nicht erreichbar.'), knopf('Noch mal versuchen', { icon: 'restart_alt', onclick: () => location.reload() }))); }
+    const me = await api('me'); S.name = me.name; if (!me.logged_in) S.logo = await uploadedLogo();
+    setLang(me.language); applyColors(me); document.title = me.name;
+    if (me.logged_in) await start(); else login($app, start);
+  } catch (e) { if (e.status !== 401) $app.replaceChildren(h('div', { class: 'splash' }, h('p', {}, t('common.error.unreachable')), button(t('common.action.retry'), { icon: 'restart_alt', onclick: () => location.reload() }))); }
 })();
-setInterval(aktualisieren, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) aktualisieren(); });
+setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

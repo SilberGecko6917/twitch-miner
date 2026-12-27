@@ -1,14 +1,15 @@
-"""Übernimmt fremde Einstellungen: eine Sicherung (JSON) oder die run.py des Original-Miners.
+"""Imports settings: a backup (JSON) or the run.py of the original miner.
 
-Eine run.py wird nur gelesen, nie ausgeführt.
+A run.py is only read, never executed.
 """
 import ast
 import json
 
 import miner_config as mc
+from messages import Message, Problem
 
 LIST_CALLS = ("mine", "run")
-# Was der Original-Miner nimmt, wenn in der run.py nichts steht
+# What the original miner uses if run.py says nothing
 BET = {"strategy": "SMART", "percentage": 5, "percentage_gap": 20, "max_points": 50000,
        "minimum_points": 0, "stealth_mode": False, "delay_mode": "FROM_END", "delay": 6}
 SWITCHES = {**{key: True for key in mc.SWITCHES}, "community_goals": False}
@@ -19,7 +20,7 @@ class Unknown(Exception):
 
 
 class Call(dict):
-    """Ein Aufruf wie BetSettings(percentage=5): benannte Werte plus Name und Liste."""
+    """A call like BetSettings(percentage=5): named values plus name and list."""
 
     def __init__(self, name, args, kwargs):
         super().__init__(kwargs)
@@ -28,12 +29,12 @@ class Call(dict):
 
 class Reader:
     def __init__(self, text):
-        self.names, self.notes = {}, []
+        self.names, self.notes, self.nameless = {}, [], False
         self.miner = self.start = self.analytics = None
         try:
             tree = ast.parse(text)
         except (SyntaxError, ValueError, RecursionError):
-            raise ValueError("Die Datei ist keine gültige run.py.") from None
+            raise Problem("bad_runpy") from None
         for node in tree.body:
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
                 self.names[node.targets[0].id] = node.value
@@ -48,7 +49,7 @@ class Reader:
             elif isinstance(node.func, ast.Attribute) and name == "analytics":
                 self.analytics = self.call(node)
         if self.miner is None:
-            raise ValueError("In der Datei steht kein Twitch Channel Points Miner.")
+            raise Problem("no_miner")
 
     @staticmethod
     def name_of(node):
@@ -112,7 +113,7 @@ def _streamer(call, base):
 
 
 def from_runpy(text):
-    """Einstellungen im Format von settings.json und Namen, die nicht lesbar waren."""
+    """Settings in the format of settings.json, and names that could not be read."""
     r = Reader(text)
     m, start, stats = r.miner, r.start or Call("mine", [], {}), r.analytics
     log = m.get("logger_settings") if isinstance(m.get("logger_settings"), Call) else Call("", [], {})
@@ -144,7 +145,7 @@ def from_runpy(text):
     for name, fields in mc.DEFAULTS["notifications"].items():
         given = log.get(name)
         if isinstance(given, Call):
-            # Kommt ein Token z. B. aus einer Umgebungsvariable, fehlt es hier: dann bleibt der Dienst aus
+            # If a token comes from an environment variable, it is missing here: the service then stays off
             whole = all(given.get(k) not in (None, "") for k, v in fields.items() if v == "")
             out["notifications"][name] = {**{k: given[k] for k in fields if k in given}, "enabled": whole}
     listed = start.get("streamers", start.args[0] if start.args else [])
@@ -158,34 +159,34 @@ def from_runpy(text):
         if entry["username"]:
             out["streamers"].append(entry)
         else:
-            r.notes.append("ein Kanal ohne lesbaren Namen")
-    return out, sorted(set(r.notes))
+            r.nameless = True
+    return out, sorted(set(r.notes)) + ([Message("nameless_channel")] if r.nameless else [])
 
 
 def read(text, current):
-    """Prüft eine Datei und legt sie über die jetzigen Einstellungen. Wirft ValueError."""
+    """Checks a file and puts it on top of the current settings. Raises Problem."""
     text = text.lstrip("\ufeff")
     if text.lstrip().startswith("{"):
         try:
             given, notes = json.loads(text), []
         except (ValueError, RecursionError):
-            raise ValueError("Das ist keine gültige Sicherung.") from None
+            raise Problem("bad_backup") from None
         if not given.keys() & mc.DEFAULTS.keys():
-            raise ValueError("In der Datei stehen keine Einstellungen für den Miner.")
+            raise Problem("no_settings")
     else:
         given, notes = from_runpy(text)
-    # Zugangsdaten stehen in einer Sicherung nicht drin: vorhandene behalten
+    # A backup contains no credentials: keep the ones that are there
     for section, key in mc.SECRETS:
         try:
-            if given["notifications"][section][key] in ("", mc.SECRET_SET):
+            if given["notifications"][section][key] in ("", *mc.PLACEHOLDERS):
                 del given["notifications"][section][key]
         except (KeyError, TypeError):
             pass
     merged = mc.merge(current, given)
     settings, errors = mc.validate(merged)
-    if not merged["username"]:  # eine Vorlage bringt keinen Namen mit, den trägt jeder selbst ein
+    if not merged["username"]:  # a template has no name, everybody enters their own
         errors.pop("username", None)
     if errors:
         path, problem = next(iter(errors.items()))
-        raise ValueError(f"Die Datei passt nicht. {path}: {problem}")
+        raise Problem("does_not_fit", path=path, problem=problem)
     return settings, notes

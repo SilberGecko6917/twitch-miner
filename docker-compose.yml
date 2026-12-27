@@ -1,7 +1,7 @@
-# Beide Dienste laufen aus demselben Image. Es wird beim ersten Start hier gebaut.
-# Port und Benutzer lassen sich in einer Datei .env ändern, siehe README.
-x-gemeinsam: &gemeinsam
-  image: twitch-miner:lokal
+# Both services run from the same image. It is built here on the first start.
+# Port and user can be changed in a file .env, see README.
+x-common: &common
+  image: twitch-miner:local
   restart: unless-stopped
   init: true
   environment:
@@ -12,7 +12,7 @@ x-gemeinsam: &gemeinsam
     - /tmp
   cap_drop:
     - ALL
-  cap_add:  # nur für den Start: Besitzer der Ordner setzen, dann root abgeben (docker/einstieg.sh)
+  cap_add:  # only for the start: set the owner of the folders, then give up root (docker/entrypoint.sh)
     - CHOWN
     - DAC_OVERRIDE
     - KILL
@@ -21,24 +21,25 @@ x-gemeinsam: &gemeinsam
   security_opt:
     - no-new-privileges:true
   logging:
-    driver: local  # begrenzt die Größe von selbst
+    driver: local  # limits its size by itself
 
 services:
   miner:
-    <<: *gemeinsam
+    <<: *common
     build: .
     container_name: twitch-channel-points-miner
     stop_grace_period: 60s
-    tty: true  # farbige Ausgabe in docker compose logs
+    tty: true  # colored output in docker compose logs
     volumes:
       - ./config:/app/config
       - ./cookies:/app/cookies
       - ./logs:/app/logs
       - ./analytics:/app/analytics
     ports:
-      # Altes Dashboard: nur lokal, weil es Logs ohne Passwort ausliefert.
-      - "127.0.0.1:${ALTES_DASHBOARD_PORT:-5000}:5000"
-    healthcheck:  # Der Miner meldet sich alle paar Sekunden in state.json
+      # Old dashboard: local only, because it serves logs without a password.
+      # (ALTES_DASHBOARD_PORT is what the variable was called until December 2026.)
+      - "127.0.0.1:${OLD_DASHBOARD_PORT:-${ALTES_DASHBOARD_PORT:-5000}}:5000"
+    healthcheck:  # The miner reports in state.json every few seconds
       test:
         - CMD
         - python
@@ -51,11 +52,11 @@ services:
       start_period: 60s
 
   webui:
-    <<: *gemeinsam
-    pull_policy: never  # das Image baut der Dienst miner
+    <<: *common
+    pull_policy: never  # the service miner builds the image
     container_name: twitch-miner-webui
     command: ["python", "/app/webui/app.py"]
-    volumes:  # bewusst ohne cookies: das Panel braucht die Twitch-Anmeldung nicht
+    volumes:  # deliberately without cookies: the panel does not need the Twitch login
       - ./config:/app/config
       - ./analytics:/app/analytics:ro
     ports:

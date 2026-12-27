@@ -1,140 +1,143 @@
-// Bausteine nach Material 3 Expressive. Aussehen: css/bausteine.css. Seiten bauen nichts davon selbst nach.
+// Components of Material 3 Expressive. Looks: css/components.css. Pages never rebuild any of these themselves.
 import { h, svg } from './dom.js';
+import { percent, t } from './i18n.js';
 import { ICONS } from '../vendor/icons.js';
-import { formflaeche, profilbild } from './formen.js';
+import { iconShape } from './shapes.js';
+import { avatar } from './avatar.js';
 
-export function icon(name, { voll = false, klasse = '' } = {}) {
-  const [umriss, gefuellt] = ICONS[name] ?? ICONS.help;
-  return svg('svg', { viewBox: '0 -960 960 960', class: `icon ${klasse}`, 'aria-hidden': 'true' }, svg('path', { d: voll ? gefuellt ?? umriss : umriss }));
+export function icon(name, { filled = false, class: cls = '' } = {}) {
+  const [line, solid] = ICONS[name] ?? ICONS.help;
+  return svg('svg', { viewBox: '0 -960 960 960', class: `icon ${cls}`, 'aria-hidden': 'true' }, svg('path', { d: filled ? solid ?? line : line }));
 }
-/** Knopf. art: voll | tonal | umriss | text | gefahr. groesse: xs | s | m | l. Mit href wird es ein Link. */
-export function knopf(text, { icon: i, art = 'tonal', groesse = 's', klasse = '', ...rest } = {}) {
-  return h(rest.href ? 'a' : 'button', { ...(rest.href ? {} : { type: 'button' }), ...rest, class: `knopf k-${art} g-${groesse} ${klasse}` }, i && icon(i), h('span', {}, text));
+/** Button. kind: filled | tonal | outlined | text | danger. size: xs | s | m | l. With href it becomes a link. */
+export function button(text, { icon: i, kind = 'tonal', size = 's', class: cls = '', ...rest } = {}) {
+  return h(rest.href ? 'a' : 'button', { ...(rest.href ? {} : { type: 'button' }), ...rest, class: `btn btn-${kind} btn-${size} ${cls}` }, i && icon(i), h('span', {}, text));
 }
-/** Runder Knopf nur mit Icon. text ist Pflicht: Tooltip und Name für Screenreader. gedrueckt: true/false macht ihn zum Umschalter. */
-export function iconknopf(i, text, { art = 'text', groesse = 's', klasse = '', gedrueckt, ...rest } = {}) {
-  return h(rest.href ? 'a' : 'button', { ...(rest.href ? {} : { type: 'button' }), title: text, 'aria-label': text, 'aria-pressed': gedrueckt === undefined ? undefined : String(gedrueckt), ...rest, class: `knopf nur k-${art} g-${groesse} ${klasse}` }, icon(i, { voll: gedrueckt }));
+/** Round button with only an icon. The text is required: tooltip and name for screen readers. pressed: true/false turns it into a toggle. */
+export function iconButton(i, text, { kind = 'text', size = 's', class: cls = '', pressed, ...rest } = {}) {
+  return h(rest.href ? 'a' : 'button', { ...(rest.href ? {} : { type: 'button' }), title: text, 'aria-label': text, 'aria-pressed': pressed === undefined ? undefined : String(pressed), ...rest, class: `btn icon-only btn-${kind} btn-${size} ${cls}` }, icon(i, { filled: pressed }));
 }
-/** Verbundene Knopfgruppe (eine Auswahl), z. B. für Zeiträume. wahl: [[wert, text, icon?], …]. Mit .setze(wert) von außen umstellen. */
-export function gruppe(name, wahl, wert, onpick, { klasse = '' } = {}) {
-  const el = h('div', { class: `gruppe ${klasse}`, role: 'radiogroup', 'aria-label': name });
-  const setze = (neu) => { for (const b of el.children) { const an = b.dataset.wert === String(neu); b.setAttribute('aria-checked', String(an)); b.tabIndex = an ? 0 : -1; } };
-  el.append(...wahl.map(([v, text, i]) => h('button', { type: 'button', role: 'radio', dataset: { wert: v }, onclick: () => { setze(v); onpick(v); } }, i && icon(i), h('span', {}, text))));
+/** Connected button group (one choice), e.g. for periods. options: [[value, text, icon?], …]. Change it from outside with .set(value). */
+export function segmented(name, options, value, onpick, { class: cls = '' } = {}) {
+  const el = h('div', { class: `segmented ${cls}`, role: 'radiogroup', 'aria-label': name });
+  const set = (v) => { for (const b of el.children) { const on = b.dataset.value === String(v); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
+  el.append(...options.map(([v, text, i]) => h('button', { type: 'button', role: 'radio', dataset: { value: v }, onclick: () => { set(v); onpick(v); } }, i && icon(i), h('span', {}, text))));
   el.addEventListener('keydown', (e) => {
-    const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!schritt) return;
-    e.preventDefault(); const alle = [...el.children], ziel = alle[(alle.indexOf(document.activeElement) + schritt + alle.length) % alle.length]; ziel.focus(); ziel.click();
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault(); const all = [...el.children], target = all[(all.indexOf(document.activeElement) + step + all.length) % all.length]; target.focus(); target.click();
   });
-  setze(wert); el.setze = setze;
+  set(value); el.set = set;
   return el;
 }
-/** Filter-Chip (an/aus) oder, mit onweg, ein Chip mit Kreuz zum Entfernen. */
-export const chip = (text, { an, icon: i, onclick, onweg, klasse = '', ...rest } = {}) => (onweg
-  ? h('span', { class: `chip fest ${klasse}`, ...rest }, i && icon(i), h('span', {}, text), h('button', { type: 'button', 'aria-label': `${text} entfernen`, title: 'Entfernen', onclick: onweg }, icon('close')))
-  : h('button', { type: 'button', class: `chip ${klasse}`, 'aria-pressed': an === undefined ? undefined : String(an), onclick, ...rest }, h('span', { class: 'chip-icon' }, icon(an ? 'check' : i ?? 'check')), h('span', {}, text)));
-/** Kleines Etikett. ton: gut | warnung | fehler | live | primaer | leise */
-export const etikett = (text, ton = 'leise', i) => h('span', { class: `etikett e-${ton}` }, i && icon(i, { voll: true }), text);
+/** Filter chip (on/off) or, with onremove, a chip with a cross. */
+export const chip = (text, { on, icon: i, onclick, onremove, class: cls = '', ...rest } = {}) => (onremove
+  ? h('span', { class: `chip removable ${cls}`, ...rest }, i && icon(i), h('span', {}, text), h('button', { type: 'button', 'aria-label': t('common.action.removeItem', { item: text }), title: t('common.action.remove'), onclick: onremove }, icon('close')))
+  : h('button', { type: 'button', class: `chip ${cls}`, 'aria-pressed': on === undefined ? undefined : String(on), onclick, ...rest }, h('span', { class: 'chip-icon' }, icon(on ? 'check' : i ?? 'check')), h('span', {}, text)));
+/** Small label. tone: good | warning | error | live | primary | quiet */
+export const tag = (text, tone = 'quiet', i) => h('span', { class: `tag tag-${tone}` }, i && icon(i, { filled: true }), text);
 
-/** Kanal als Pille mit Profilbild, mit href als Link. */
-export const kanalpille = (name, { bild = false, href } = {}) => h(href ? 'a' : 'span', { class: 'kanalpille', href }, profilbild(name, { bild }), h('span', {}, name));
+/** Channel as a pill with its avatar, with href as a link. */
+export const channelPill = (name, { image = null, streak, href } = {}) => h(href ? 'a' : 'span', { class: 'channel-pill', href }, avatar(name, { image, streak }), h('span', {}, name));
 
-export function schalter(an, onchange, props = {}) {
-  const el = h('input', { type: 'checkbox', role: 'switch', checked: Boolean(an), onchange: (e) => onchange(e.target.checked), ...props });
-  return h('span', { class: 'schalter' }, el, h('span', { class: 'schiene', 'aria-hidden': 'true' }, h('span', { class: 'knauf' }, icon('check'))));
+/** Switch (the word itself is reserved in JavaScript). */
+export function toggle(on, onchange, props = {}) {
+  const el = h('input', { type: 'checkbox', role: 'switch', checked: Boolean(on), onchange: (e) => onchange(e.target.checked), ...props });
+  return h('span', { class: 'switch' }, el, h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { class: 'thumb' }, icon('check'))));
 }
-/** Auswahlfeld. wahl: [[wert, text], …] */
-export function auswahl(wahl, wert, onpick, props = {}) {
-  const el = h('select', { ...props, onchange: (e) => onpick(e.target.value) }, wahl.map(([v, text]) => h('option', { value: v }, text)));
-  el.value = wert ?? '';
-  return h('span', { class: 'auswahl' }, el, icon('expand_more'));
+/** Drop-down. options: [[value, text], …] */
+export function select(options, value, onpick, props = {}) {
+  const el = h('select', { ...props, onchange: (e) => onpick(e.target.value) }, options.map(([v, text]) => h('option', { value: v }, text)));
+  el.value = value ?? '';
+  return h('span', { class: 'select' }, el, icon('expand_more'));
 }
-/** Schieberegler von M3 Expressive mit Zahl daneben. */
-export function regler(wert, onchange, { min = 0, max = 100, step = 1, einheit = '', ...props } = {}) {
-  const zahl = h('output', { class: 'regler-zahl' }), el = h('input', { type: 'range', min, max, step, value: wert, ...props });
-  const zeigen = () => { el.style.setProperty('--wert', (el.value - min) / (max - min)); zahl.textContent = `${el.value}${einheit ? ` ${einheit}` : ''}`; };
-  el.addEventListener('input', () => { zeigen(); onchange(Number(el.value)); }); zeigen();
-  return h('span', { class: 'regler' }, el, zahl);
+/** Slider of M3 Expressive with its number next to it. */
+export function slider(value, onchange, { min = 0, max = 100, step = 1, unit = '', ...props } = {}) {
+  const out = h('output', { class: 'slider-value' }), el = h('input', { type: 'range', min, max, step, value, ...props });
+  const show = () => { el.style.setProperty('--value', (el.value - min) / (max - min)); out.textContent = unit === '%' ? percent(el.value) : `${el.value}${unit ? ` ${unit}` : ''}`; };
+  el.addEventListener('input', () => { show(); onchange(Number(el.value)); }); show();
+  return h('span', { class: 'slider' }, el, out);
 }
-export const suchfeld = (text, wert, oninput) => h('label', { class: 'suche' }, icon('search'), h('input', { type: 'search', placeholder: text, 'aria-label': text, value: wert, spellcheck: false, autocapitalize: 'off', oninput: (e) => oninput(e.target.value) }));
+export const searchField = (text, value, oninput) => h('label', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: text, 'aria-label': text, value, spellcheck: false, autocapitalize: 'off', oninput: (e) => oninput(e.target.value) }));
 
-/** Abschnitt: Überschrift, Erklärung und Inhalt. aktionen stehen rechts neben der Überschrift. */
-export const abschnitt = (titel, text, inhalt, { aktionen, klasse = '', id } = {}) => h('section', { class: `abschnitt ${klasse}`, id },
-  (titel || aktionen) && h('header', {}, h('div', { class: 'kopf' }, titel && h('h2', {}, titel), text && h('p', {}, text)), aktionen && h('div', { class: 'aktionen' }, aktionen)), inhalt);
-/** Karte. ton: '' | hoch | primaer | sekundaer | tertiaer | umriss */
-export const karte = (inhalt, { ton = '', klasse = '', ...rest } = {}) => h('div', { class: `karte ${ton && `t-${ton}`} ${klasse}`, ...rest }, inhalt);
-/** Verbundene Liste wie in den Android-Einstellungen: Zeilen mit 2px Fuge, außen rund, innen eckig. */
-export const liste = (zeilen, { klasse = '', ...rest } = {}) => h('div', { class: `liste ${klasse}`, ...rest }, zeilen);
-/** Zeile einer Liste. vorn/hinten: Elemente; unten: Element in voller Breite darunter. Mit onclick/href ist die ganze Zeile klickbar. */
-export function zeile(titel, text, { vorn, hinten, unten, klasse = '', ...rest } = {}) {
-  const klickbar = rest.onclick || rest.href;
-  return h(rest.href ? 'a' : klickbar ? 'button' : 'div', { ...(klickbar && !rest.href ? { type: 'button' } : {}), ...rest, class: `zeile ${klickbar ? 'klickbar' : ''} ${klasse}` },
-    vorn && h('span', { class: 'vorn' }, vorn), h('span', { class: 'mitte' }, h('span', { class: 'titel' }, titel), text && h('span', { class: 'text' }, text)), hinten && h('span', { class: 'hinten' }, hinten), unten && h('span', { class: 'unten' }, unten));
+/** Section: heading, explanation and content. actions sit to the right of the heading. */
+export const section = (title, text, content, { actions, class: cls = '', id } = {}) => h('section', { class: `section ${cls}`, id },
+  (title || actions) && h('header', {}, h('div', { class: 'head' }, title && h('h2', {}, title), text && h('p', {}, text)), actions && h('div', { class: 'actions' }, actions)), content);
+/** Card. tone: '' | high | primary | secondary | tertiary | outlined */
+export const card = (content, { tone = '', class: cls = '', ...rest } = {}) => h('div', { class: `card ${tone && `tone-${tone}`} ${cls}`, ...rest }, content);
+/** Connected list like in the Android settings: rows with a 2px seam, round outside, square inside. */
+export const list = (rows, { class: cls = '', ...rest } = {}) => h('div', { class: `list ${cls}`, ...rest }, rows);
+/** Row of a list. leading/trailing: elements; below: an element in full width underneath. With onclick/href the whole row can be clicked. */
+export function row(title, text, { leading, trailing, below, class: cls = '', ...rest } = {}) {
+  const clickable = rest.onclick || rest.href;
+  return h(rest.href ? 'a' : clickable ? 'button' : 'div', { ...(clickable && !rest.href ? { type: 'button' } : {}), ...rest, class: `row ${clickable ? 'clickable' : ''} ${cls}` },
+    leading && h('span', { class: 'leading' }, leading), h('span', { class: 'content' }, h('span', { class: 'title' }, title), text && h('span', { class: 'text' }, text)), trailing && h('span', { class: 'trailing' }, trailing), below && h('span', { class: 'below' }, below));
 }
-/** Hinweis. ton: info | warnung | fehler | gut */
-export const hinweis = (text, { ton = 'info', aktion } = {}) => h('div', { class: `hinweis h-${ton}`, role: ton === 'fehler' ? 'alert' : undefined }, icon({ info: 'info', warnung: 'warning', fehler: 'error', gut: 'check' }[ton], { voll: true }), h('div', {}, text), aktion);
-/** Leere Ansicht: Form mit Icon, ein Satz, was hier erscheinen wird, optional ein Knopf. */
-export const leer = (i, titel, text, aktion, gestalt = 'keks9') => h('div', { class: 'leer' }, formflaeche(gestalt, icon(i, { voll: true })), h('h3', {}, titel), text && h('p', {}, text), aktion);
+/** Notice. tone: info | warning | error | good */
+export const notice = (text, { tone = 'info', action } = {}) => h('div', { class: `notice notice-${tone}`, role: tone === 'error' ? 'alert' : undefined }, icon({ info: 'info', warning: 'warning', error: 'error', good: 'check' }[tone], { filled: true }), h('div', {}, text), action);
+/** Empty view: a shape with an icon, one sentence about what will appear here, optionally a button. */
+export const empty = (i, title, text, action, shape = 'cookie9') => h('div', { class: 'empty' }, iconShape(shape, icon(i, { filled: true })), h('h3', {}, title), text && h('p', {}, text), action);
 
-// --- Fenster ----------------------------------------------------------------
-/** Öffnet ein Fenster. Ein Klick daneben schließt es, aber nur, wenn er dort auch begonnen hat: nicht beim Markieren von Text und nicht auf dem eigenen Rand. */
-function oeffnen(box) {
-  const daneben = (e) => { const r = box.getBoundingClientRect(); return e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
-  let begonnen = false;
-  box.addEventListener('pointerdown', (e) => { begonnen = daneben(e); });
-  box.addEventListener('click', (e) => { if (begonnen && daneben(e) && box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); begonnen = false; });
+// --- Windows ------------------------------------------------------------------
+/** Opens a window. A click next to it closes it, but only if it started there too: not while selecting text and not on its own padding. */
+function open(box) {
+  const outside = (e) => { const r = box.getBoundingClientRect(); return e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let started = false;
+  box.addEventListener('pointerdown', (e) => { started = outside(e); });
+  box.addEventListener('click', (e) => { if (started && outside(e) && box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); started = false; });
   box.addEventListener('close', () => box.remove());
   document.body.append(box); box.showModal();
   return box;
 }
-/** Fragt nach. Gibt true oder false zurück. */
-export const frage = (titel, text, ja, { gefahr = false, icon: i } = {}) => new Promise((ok) => {
-  const box = h('dialog', { class: 'dialog', 'aria-label': titel }, i && icon(i, { klasse: 'dialog-icon' }), h('h2', {}, titel), h('p', {}, text),
-    h('div', { class: 'dialog-aktionen' }, knopf('Abbrechen', { art: 'text', onclick: () => box.close('') }), knopf(ja, { art: gefahr ? 'gefahr' : 'voll', onclick: () => box.close('ja') })));
-  box.addEventListener('close', () => ok(box.returnValue === 'ja'));
-  oeffnen(box);
+/** Asks a question. Resolves to true or false. */
+export const ask = (title, text, yes, { danger = false, icon: i } = {}) => new Promise((ok) => {
+  const box = h('dialog', { class: 'dialog', 'aria-label': title }, i && icon(i, { class: 'dialog-icon' }), h('h2', {}, title), h('p', {}, text),
+    h('div', { class: 'dialog-actions' }, button(t('common.action.cancel'), { kind: 'text', onclick: () => box.close('') }), button(yes, { kind: danger ? 'danger' : 'filled', onclick: () => box.close('yes') })));
+  box.addEventListener('close', () => ok(box.returnValue === 'yes'));
+  open(box);
 });
-/** Fenster mit Eingaben. Wirft `senden` einen Fehler, bleibt es offen und zeigt ihn an. */
-export function formular(titel, text, felder, aktion, senden, { gefahr = false } = {}) {
-  const fehler = h('p', { class: 'fehlertext', role: 'alert' }), los = h('button', { class: `knopf k-${gefahr ? 'gefahr' : 'voll'} g-s` }, h('span', {}, aktion));
-  const box = h('dialog', { class: 'dialog', 'aria-label': titel }, h('form', { onsubmit: async (e) => {
-    e.preventDefault(); fehler.textContent = ''; los.disabled = true;
-    try { await senden(e.target.elements); box.close(); } catch (err) { fehler.textContent = err.message; } finally { los.disabled = false; }
-  } }, h('h2', {}, titel), text && h('p', {}, text), felder, fehler, h('div', { class: 'dialog-aktionen' }, knopf('Abbrechen', { art: 'text', onclick: () => box.close() }), los)));
-  return oeffnen(box);
+/** Window with inputs. If `send` throws, it stays open and shows the error. */
+export function formDialog(title, text, fields, action, send, { danger = false } = {}) {
+  const error = h('p', { class: 'error-text', role: 'alert' }), submit = h('button', { class: `btn btn-${danger ? 'danger' : 'filled'} btn-s` }, h('span', {}, action));
+  const box = h('dialog', { class: 'dialog', 'aria-label': title }, h('form', { onsubmit: async (e) => {
+    e.preventDefault(); error.textContent = ''; submit.disabled = true;
+    try { await send(e.target.elements); box.close(); } catch (err) { error.textContent = err.message; } finally { submit.disabled = false; }
+  } }, h('h2', {}, title), text && h('p', {}, text), fields, error, h('div', { class: 'dialog-actions' }, button(t('common.action.cancel'), { kind: 'text', onclick: () => box.close() }), submit)));
+  return open(box);
 }
-export const passwortfeld = (name, text, ac = 'current-password') => h('label', { class: 'feld breit' }, h('span', {}, text), h('input', { name, type: 'password', autocomplete: ac, required: true, minLength: ac === 'new-password' ? 10 : 0 }));
-/** Blatt von unten (Handy) oder von rechts (ab 840px). bauen(schliessen) liefert den Inhalt. Gibt { box, schliessen } zurück. */
-export function blatt(titel, bauen, { klasse = '', onclose } = {}) {
-  const schliessen = () => { if (!box.open || box.classList.contains('geht')) return; box.classList.add('geht'); setTimeout(() => box.close(), 200); };
-  const box = h('dialog', { class: `blatt ${klasse}`, 'aria-label': titel, oncancel: (e) => { e.preventDefault(); schliessen(); } },
-    h('div', { class: 'blatt-kopf' }, h('h2', {}, titel), iconknopf('close', 'Schließen', { onclick: schliessen })), h('div', { class: 'blatt-inhalt' }, bauen(schliessen)));
+export const passwordField = (name, text, autocomplete = 'current-password') => h('label', { class: 'field wide' }, h('span', {}, text), h('input', { name, type: 'password', autocomplete, required: true, minLength: autocomplete === 'new-password' ? 10 : 0 }));
+/** Sheet from the bottom (phone) or from the right (from 840px). build(close) returns the content. Returns { box, close }. */
+export function sheet(title, build, { class: cls = '', onclose } = {}) {
+  const close = () => { if (!box.open || box.classList.contains('closing')) return; box.classList.add('closing'); setTimeout(() => box.close(), 200); };
+  const box = h('dialog', { class: `sheet ${cls}`, 'aria-label': title, oncancel: (e) => { e.preventDefault(); close(); } },
+    h('div', { class: 'sheet-head' }, h('h2', {}, title), iconButton('close', t('common.action.close'), { onclick: close })), h('div', { class: 'sheet-body' }, build(close)));
   if (onclose) box.addEventListener('close', onclose);
-  oeffnen(box);
-  return { box, schliessen };
+  open(box);
+  return { box, close };
 }
-/** Menü an einem Knopf. eintraege: [{ text, icon, onclick, gefahr, href } | null (Trennlinie), …] */
-export function menue(anker, eintraege) {
-  const box = h('div', { class: 'menue', popover: 'auto', role: 'menu' }, eintraege.map((e) => (e ? h(e.href ? 'a' : 'button', { ...(e.href ? { href: e.href, target: '_blank', rel: 'noreferrer' } : { type: 'button' }), role: 'menuitem', class: e.gefahr ? 'gefahr' : '', onclick: () => { schliessen(); e.onclick?.(); } }, e.icon && icon(e.icon), h('span', {}, e.text)) : h('hr'))));
-  // Browser ohne popover (vor Safari 17): dieselbe Liste als gewöhnliches Element, das sich selbst schließt
-  const einfach = !box.showPopover, daneben = (e) => { if (!box.contains(e.target)) weg(); };
-  const weg = () => { box.remove(); anker.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', daneben, true); };
-  const schliessen = () => (einfach ? weg() : box.hidePopover());
-  (einfach && anker.closest('dialog') || document.body).append(box); box.addEventListener('toggle', (e) => { if (e.newState === 'closed') weg(); });
+/** Menu at a button. entries: [{ text, icon, onclick, danger, href } | null (divider), …] */
+export function menu(anchor, entries) {
+  const box = h('div', { class: 'menu', popover: 'auto', role: 'menu' }, entries.map((e) => (e ? h(e.href ? 'a' : 'button', { ...(e.href ? { href: e.href, target: '_blank', rel: 'noreferrer' } : { type: 'button' }), role: 'menuitem', class: e.danger ? 'danger' : '', onclick: () => { close(); e.onclick?.(); } }, e.icon && icon(e.icon), h('span', {}, e.text)) : h('hr'))));
+  // Browsers without popover (before Safari 17): the same list as an ordinary element that closes itself
+  const plain = !box.showPopover, outside = (e) => { if (!box.contains(e.target)) gone(); };
+  const gone = () => { box.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', outside, true); };
+  const close = () => (plain ? gone() : box.hidePopover());
+  (plain && anchor.closest('dialog') || document.body).append(box); box.addEventListener('toggle', (e) => { if (e.newState === 'closed') gone(); });
   box.addEventListener('keydown', (e) => {
-    if (einfach && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); weg(); return anker.focus(); }
+    if (plain && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); gone(); return anchor.focus(); }
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!by) return;
-    e.preventDefault(); const alle = [...box.querySelectorAll('[role=menuitem]')]; alle[(alle.indexOf(document.activeElement) + by + alle.length) % alle.length].focus();
+    e.preventDefault(); const all = [...box.querySelectorAll('[role=menuitem]')]; all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus();
   });
-  if (einfach) { box.classList.add('offen'); addEventListener('pointerdown', daneben, true); } else box.showPopover();
-  anker.setAttribute('aria-expanded', 'true');
-  const a = anker.getBoundingClientRect(), b = box.getBoundingClientRect(), unten = a.bottom + 4 + b.height < innerHeight;
-  box.style.left = `${Math.max(8, Math.min(a.right - b.width, innerWidth - b.width - 8))}px`; box.style.top = `${unten ? a.bottom + 4 : Math.max(8, a.top - b.height - 4)}px`;
+  if (plain) { box.classList.add('open'); addEventListener('pointerdown', outside, true); } else box.showPopover();
+  anchor.setAttribute('aria-expanded', 'true');
+  const a = anchor.getBoundingClientRect(), b = box.getBoundingClientRect(), below = a.bottom + 4 + b.height < innerHeight;
+  box.style.left = `${Math.max(8, Math.min(a.right - b.width, innerWidth - b.width - 8))}px`; box.style.top = `${below ? a.bottom + 4 : Math.max(8, a.top - b.height - 4)}px`;
   box.querySelector('[role=menuitem]')?.focus();
 }
 let timer;
-/** Kurze Meldung unten. aktion: { text, onclick }, dauer in Millisekunden für längere Texte */
-export function meldung(text, aktion, dauer = aktion ? 8000 : 4500) {
-  const el = document.getElementById('meldung');
-  el.replaceChildren(h('span', {}, text), ...(aktion ? [knopf(aktion.text, { art: 'text', onclick: () => { el.classList.remove('da'); aktion.onclick(); } })] : []));
-  el.classList.add('da'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('da'), dauer);
+/** Short message at the bottom. action: { text, onclick }, ms: how long it stays, for longer texts */
+export function toast(text, action, ms = action ? 8000 : 4500) {
+  const el = document.getElementById('toast');
+  el.replaceChildren(h('span', {}, text), ...(action ? [button(action.text, { kind: 'text', onclick: () => { el.classList.remove('shown'); action.onclick(); } })] : []));
+  el.classList.add('shown'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('shown'), ms);
 }

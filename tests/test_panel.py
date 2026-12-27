@@ -1,28 +1,31 @@
-"""Offline-Test: Panel-Backend. Datenvertrag, Bilder, Verlauf, Aussehen, beschädigte Dateien."""
+"""Offline test: panel backend. Contract, languages, images, history, appearance, corrupt files."""
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-ORDNER = Path(tempfile.mkdtemp())
-CONFIG, ANALYTICS = ORDNER / "config", ORDNER / "analytics"
+FOLDER = Path(tempfile.mkdtemp())
+CONFIG, ANALYTICS = FOLDER / "config", FOLDER / "analytics"
 (CONFIG / "runtime").mkdir(parents=True)
 ANALYTICS.mkdir()
 os.environ.update(CONFIG_DIR=str(CONFIG), ANALYTICS_DIR=str(ANALYTICS))
 
 import miner_config as mc  # noqa: E402
 import app as panel  # noqa: E402
+import messages  # noqa: E402
 import timeline  # noqa: E402
 from bets import BetBook  # noqa: E402
 from eventlog import EventLog  # noqa: E402
 from ledger import Ledger  # noqa: E402
+from messages import Message  # noqa: E402
 
-KOPF = {"X-Miner-UI": "1"}
-jetzt = time.time()
+HEAD = {"X-Miner-UI": "1", "X-Miner-Lang": "en"}
+now = time.time()
 
 
 def ok(text):
@@ -30,294 +33,407 @@ def ok(text):
 
 
 web = panel.app.test_client()
-gast = panel.app.test_client()
-passwort = (CONFIG / "initial_password.txt").read_text().strip()
-assert web.post("/api/login", json={"password": passwort}, headers=KOPF, base_url="https://localhost").status_code == 200
+stranger = panel.app.test_client()
+password = (CONFIG / "initial_password.txt").read_text().strip()
+assert web.post("/api/login", json={"password": password}, headers=HEAD, base_url="https://localhost").status_code == 200
 
 
-def hole(pfad, status=200):
-    antwort = web.get(pfad, base_url="https://localhost")
-    assert antwort.status_code == status, (pfad, antwort.status_code, antwort.data[:200])
-    return antwort.get_json() if antwort.mimetype == "application/json" else antwort
+def get(path, status=200, lang="en"):
+    response = web.get(path, headers={"X-Miner-Lang": lang} if lang else {}, base_url="https://localhost")
+    assert response.status_code == status, (path, response.status_code, response.data[:200])
+    return response.get_json() if response.mimetype == "application/json" else response
 
 
-# --- Aussehen -------------------------------------------------------------
-assert gast.get("/api/me").get_json() == {"logged_in": False, "protected": True, "name": "Twitch Miner", "color": "#9146ff", "variant": "expressive"}
-alt = json.loads(json.dumps(mc.DEFAULTS))  # vollständige Datei der alten Version, mit den damaligen Werten
-alt["username"], alt["appearance"] = "ich", {"name": "Mein Miner", "logo": ""}
-alt["defaults"]["make_predictions"] = True
-alt["defaults"]["bet"].update(percentage=5, max_points=50000)
-alt["streamers"] = [{"username": "a", "enabled": True, "overrides": {"bet": {"percentage": 7}}}]
-geprueft, fehler = mc.validate(alt)
-assert not fehler and {**geprueft, "appearance": None} == {**alt, "appearance": None}
-assert geprueft["appearance"] == {"name": "Mein Miner", "logo": "", "color": "#9146ff", "variant": "expressive"}
-mc.write_json(str(panel.SETTINGS), alt)
-gelesen = hole("/api/settings")
-assert gelesen["settings"]["defaults"] == alt["defaults"]
-ok("alte settings.json gilt unverändert, neue Felder bekommen den Standard")
-neu = mc.validate({})[0]["defaults"]
-vorlage = json.loads(panel.TEMPLATE.read_text("utf-8"))
-for werte in (neu, vorlage["defaults"]):
-    assert werte["make_predictions"] is False and werte["bet"]["percentage"] == 2 and werte["bet"]["max_points"] == 5000
-assert vorlage["appearance"] == mc.DEFAULTS["appearance"]
-ok("neue Installationen starten ohne Wetten")
+# --- Appearance and settings ----------------------------------------------
+assert stranger.get("/api/me").get_json() == {"logged_in": False, "protected": True, "name": "Twitch Miner", "color": "#9146ff",
+                                              "variant": "expressive", "language": "auto"}
+old = json.loads(json.dumps(mc.DEFAULTS))  # complete file of the first version, with the values of that time
+old["username"], old["appearance"] = "me", {"name": "My Miner", "logo": ""}
+old["defaults"]["make_predictions"] = True
+old["defaults"]["bet"].update(percentage=5, max_points=50000)
+old["streamers"] = [{"username": "a", "enabled": True, "overrides": {"bet": {"percentage": 7}}}]
+del old["hunt"]
+checked, errors = mc.validate(old)
+assert not errors and {k: v for k, v in checked.items() if k not in ("appearance", "hunt")} == {k: v for k, v in old.items() if k != "appearance"}
+assert checked["appearance"] == {"name": "My Miner", "logo": "", "color": "#9146ff", "variant": "expressive", "language": "auto"}
+assert checked["hunt"] == {"enabled": True, "games": [], "skip": []}
+mc.write_json(str(panel.SETTINGS), old)
+read = get("/api/settings")
+assert read["settings"]["defaults"] == old["defaults"]
+ok("an old settings.json stays valid as it is, new fields get their default")
+new = mc.validate({})[0]["defaults"]
+template = json.loads(panel.TEMPLATE.read_text("utf-8"))
+for values in (new, template["defaults"]):
+    assert values["make_predictions"] is False and values["bet"]["percentage"] == 2 and values["bet"]["max_points"] == 5000
+assert template["appearance"] == mc.DEFAULTS["appearance"] and template["hunt"] == mc.DEFAULTS["hunt"]
+ok("new installations start without bets")
 
 
-def speichern(werte, status):
-    antwort = web.put("/api/settings", json={"settings": werte, "rev": hole("/api/settings")["rev"]}, headers=KOPF, base_url="https://localhost")
-    assert antwort.status_code == status, antwort.data
-    return antwort.get_json()
+def save(values, status, lang="en"):
+    response = web.put("/api/settings", json={"settings": values, "rev": get("/api/settings")["rev"]}, headers={**HEAD, "X-Miner-Lang": lang}, base_url="https://localhost")
+    assert response.status_code == status, response.data
+    return response.get_json()
 
 
-e = gelesen["settings"]
-e["appearance"].update(color="#7C4DFF", variant="tonal")
-assert speichern(e, 200)["settings"]["appearance"]["color"] == "#7c4dff"
-me = gast.get("/api/me").get_json()
-assert me["color"] == "#7c4dff" and me["variant"] == "tonal"
-for feld, werte in {"color": ["rot", "#fff", "#12345g", "#7c4dff;x", "", None, 5, "#7c4dff\n"], "variant": ["neon", "", None, 5, ["tonal"]]}.items():
-    for wert in werte:
-        e["appearance"] = {"name": "x", "logo": "", "color": "#7c4dff", "variant": "tonal", feld: wert}
-        assert f"appearance.{feld}" in speichern(e, 422)["fields"], (feld, wert)
-panel.SETTINGS.write_text(json.dumps({**alt, "appearance": {"name": "x", "color": "url(x)", "variant": {}}}))
-assert {k: gast.get("/api/me").get_json()[k] for k in ("color", "variant")} == {"color": "#9146ff", "variant": "expressive"}
-ok("Farbe und Art werden geprüft, die Anmeldeseite bekommt nie etwas Ungültiges")
-mc.write_json(str(panel.SETTINGS), alt)
-sicherung = json.dumps({"appearance": {"color": "#00ff00", "variant": "vibrant"}})
-importiert = web.post("/api/settings/import", json={"text": sicherung}, headers=KOPF, base_url="https://localhost").get_json()
-assert importiert["settings"]["appearance"] == {"name": "Mein Miner", "logo": "", "color": "#00ff00", "variant": "vibrant"}
-assert hole("/api/meta")["variants"] == mc.VARIANTS
-ok("Sicherung und Import kennen Farbe und Art")
+e = read["settings"]
+e["appearance"].update(color="#7C4DFF", variant="tonal", language="de")
+assert save(e, 200)["settings"]["appearance"]["color"] == "#7c4dff"
+me = stranger.get("/api/me").get_json()
+assert me["color"] == "#7c4dff" and me["variant"] == "tonal" and me["language"] == "de"
+good = {"name": "x", "logo": "", "color": "#7c4dff", "variant": "tonal", "language": "en"}
+for field, values in {"color": ["red", "#fff", "#12345g", "#7c4dff;x", "", None, 5, "#7c4dff\n"], "variant": ["neon", "", None, 5, ["tonal"]], "language": ["fr", "", None, 5]}.items():
+    for value in values:
+        e["appearance"] = {**good, field: value}
+        assert f"appearance.{field}" in save(e, 422)["fields"], (field, value)
+panel.SETTINGS.write_text(json.dumps({**old, "appearance": {"name": "x", "color": "url(x)", "variant": {}, "language": []}}))
+assert {k: stranger.get("/api/me").get_json()[k] for k in ("color", "variant", "language")} == {"color": "#9146ff", "variant": "expressive", "language": "auto"}
+ok("color, variant and language are checked, the login page never gets anything invalid")
+mc.write_json(str(panel.SETTINGS), old)
+backup = json.dumps({"appearance": {"color": "#00ff00", "variant": "vibrant", "language": "en"}, "hunt": {"games": ["Chess"]}, "notifications": {"matrix": {"password": "__gesetzt__"}}})
+imported = web.post("/api/settings/import", json={"text": backup}, headers=HEAD, base_url="https://localhost").get_json()["settings"]
+assert imported["appearance"] == {"name": "My Miner", "logo": "", "color": "#00ff00", "variant": "vibrant", "language": "en"}
+assert imported["hunt"] == {"enabled": True, "games": ["Chess"], "skip": []} and imported["notifications"]["matrix"]["password"] == ""
+assert get("/api/meta")["variants"] == mc.VARIANTS and get("/api/meta")["languages"] == ["auto", "de", "en"]
+ok("backup and import know the new settings, and the placeholder of older backups")
+e["appearance"] = good
+for wish, wrong in (({"enabled": "yes"}, "hunt.enabled"), ({"games": "Chess"}, "hunt.games.0"), ({"games": ["Chess", ""]}, "hunt.games.1"), ({"skip": [5]}, "hunt.skip.0"),
+                    ({"games": [f"g{i}" for i in range(31)]}, "hunt.games"), ({"games": ["x" * 101]}, "hunt.games.0")):
+    e["hunt"] = {**mc.DEFAULTS["hunt"], **wish}
+    assert wrong in save(e, 422)["fields"], (wish, wrong)
+e["hunt"] = {"enabled": True, "games": [" Chess ", "chess", "Sims"], "skip": ["id-1"]}
+assert save(e, 200)["settings"]["hunt"] == {"enabled": True, "games": ["Chess", "Sims"], "skip": ["id-1"]}
+ok("settings of the drop hunter are checked, duplicates disappear")
 
-# --- Zustand --------------------------------------------------------------
-zeile = {"points": 5, "gained": 0, "title": None, "game": None, "viewers": None, "history": {}}
-platz = {"name": "a", "title": "T", "game": "G", "viewers": 3, "since": jetzt, "minutes": 4, "reason": "order", "next_bonus_at": None, "drop": None}
-stand = {"status": "running", "started": jetzt - 50, "uptime_since": jetzt - 90000, "last_active": jetzt, "heartbeat": jetzt, "slots": [platz],
-         "streamers": [{"name": "a", "online": True, **zeile}, {"name": "b", "online": False, **zeile}]}
-bilder = panel.AVATARS
-bilder.mkdir(parents=True)
+# --- Languages ------------------------------------------------------------
+fields = set(re.findall(r"\{(\w+)\}", " ".join(messages.TEXTS["does_not_fit"])))
+assert fields == {"path", "problem"}
+for key, texts in messages.TEXTS.items():
+    assert len(texts) == 2 and all(texts), key
+    assert set(re.findall(r"\{(\w+)\}", texts[0])) == set(re.findall(r"\{(\w+)\}", texts[1])), key
+source = "".join(p.read_text("utf-8") for p in Path("/app/webui").glob("*.py")) + Path("/app/run.py").read_text("utf-8")
+unused = {k for k in messages.TEXTS if f'"{k}"' not in source.replace(f'    "{k}": (', "")}
+assert not unused, unused
+e["defaults"]["bet"]["percentage"] = 0
+assert save(e, 422, "de") == {"error": "Einige Eingaben stimmen noch nicht.", "fields": {"defaults.bet.percentage": "Muss zwischen 1 und 100 liegen."}}
+assert save(e, 422, "en") == {"error": "Some entries are not right yet.", "fields": {"defaults.bet.percentage": "Must be between 1 and 100."}}
+
+
+def refused(headers):
+    return stranger.get("/api/state", headers=headers).get_json()["error"]
+
+
+e["defaults"]["bet"]["percentage"] = 5
+for language, accept, expected in (("auto", "de-AT,de;q=0.9,en;q=0.5", "Bitte anmelden."), ("auto", "fr,en;q=0.5", "Please sign in."), ("auto", "", "Please sign in."),
+                                   ("de", "en", "Bitte anmelden."), ("en", "de", "Please sign in.")):
+    e["appearance"]["language"] = language
+    save(e, 200)
+    assert refused({"Accept-Language": accept}) == expected, (language, accept)
+assert refused({"X-Miner-Lang": "de"}) == "Bitte anmelden." and refused({"X-Miner-Lang": "xx", "Accept-Language": "de"}) == "Please sign in."
+nested = Message("does_not_fit", path="a.b", problem=Message("range", low=1, high=5))
+assert messages.unpack(json.loads(json.dumps(nested.pack()))) == nested and nested.say("de") == "Die Datei passt nicht. a.b: Muss zwischen 1 und 5 liegen."
+for text, status, de in (("def x(:", 422, "gültige run.py"), ("x = 1", 422, "kein Twitch Channel Points Miner"), ("{", 422, "keine gültige Sicherung"), ('{"priority": []}', 422, "Mindestens eine Regel")):
+    response = web.post("/api/settings/import", json={"text": text}, headers={**HEAD, "X-Miner-Lang": "de"}, base_url="https://localhost")
+    assert response.status_code == status and de in response.get_json()["error"], (text, response.data)
+notes = web.post("/api/settings/import", json={"text": "import os\nTwitchChannelPointsMiner(username='me', priority=pick()).mine([Streamer(pick())], followers=True)"}, headers=HEAD, base_url="https://localhost").get_json()
+assert "a channel without a readable name" in notes["notes"], notes
+ok("both languages have the same texts and placeholders, the header decides, then the setting, then the browser")
+
+
+class Reply:
+    ok, status_code = True, 200
+
+
+sent = []
+panel.notify.requests.post = lambda url, **kw: sent.append(kw) or Reply()
+for lang, word in (("de", "Testnachricht"), ("en", "Test message")):
+    response = web.post("/api/notify/discord/test", json={"webhook_api": "https://example.com/x", "events": []}, headers={**HEAD, "X-Miner-Lang": lang}, base_url="https://localhost")
+    assert response.status_code == 200 and word in sent.pop()["data"]["content"], response.data
+Reply.status_code = 404
+response = web.post("/api/notify/discord/test", json={"webhook_api": "https://example.com/x", "events": []}, headers=HEAD, base_url="https://localhost")
+assert response.status_code == 502 and "error 404" in response.get_json()["error"]
+ok("test messages speak the language of the panel")
+old["hunt"] = {"enabled": True, "games": ["Chess", "Sims"], "skip": ["skipped"]}
+mc.write_json(str(panel.SETTINGS), old)
+
+# --- State ----------------------------------------------------------------
+row = {"points": 5, "gained": 0, "title": None, "game": None, "viewers": None, "history": {}}
+streak = {"count": 5, "state": "ACTIVE", "bonus": 450, "missed": None, "expires_at": None}
+slot = {"name": "a", "title": "T", "game": "G", "viewers": 3, "since": now, "minutes": 4, "reason": "order", "next_bonus_at": None, "drop": None}
+state = {"status": "running", "started": now - 50, "uptime_since": now - 90000, "last_active": now, "heartbeat": now, "slots": [slot, {**slot, "name": "visitor", "guest": True}],
+         "guests": [{"name": "visitor", "gained": 10, "history": {}}], "pending": [Message("account").pack(), "Old text"],
+         "streamers": [{"name": "a", "online": True, "streak": streak, **row}, {"name": "b", "online": False, **row}]}
+pictures = panel.AVATARS
+pictures.mkdir(parents=True)
 panel.DROP_IMAGES.mkdir()
-(bilder / "a").write_bytes(b"\x89PNG\r\n\x1a\nbild")
-mc.write_json(str(panel.STATE), stand)
-z = hole("/api/state")
-assert z["uptime_since"] == jetzt - 90000 and z["started"] == jetzt - 50 and z["slots"] == [platz] and z["watching"] == ["a"] and "last_active" not in z
-assert [(s["watching"], s["avatar"]) for s in z["streamers"]] == [(True, True), (False, False)]
-mc.write_json(str(panel.STATE), {**stand, "heartbeat": jetzt - 60})
-z = hole("/api/state")
-assert z["status"] == "offline" and z["slots"] == [] and not z["streamers"][0]["watching"] and z["uptime_since"] == jetzt - 90000
-mc.write_json(str(panel.STATE), {**stand, "heartbeat": jetzt - 1000, "last_active": jetzt - 1000})
-assert hole("/api/state")["uptime_since"] is None
-alter_stand = {k: v for k, v in stand.items() if k not in ("slots", "uptime_since", "last_active")}
-mc.write_json(str(panel.STATE), alter_stand)
-z = hole("/api/state")
-assert z["slots"] == [] and z["uptime_since"] == jetzt - 50
+(pictures / "a").write_bytes(b"\x89PNG\r\n\x1a\npicture")
+(pictures / "visitor").write_bytes(b"\xff\xd8\xffvisitor")
+mc.write_json(str(panel.STATE), state)
+z = get("/api/state")
+mark = z["streamers"][0]["avatar"]
+assert re.fullmatch(r"[0-9a-f]{10}", mark) and z["streamers"][1]["avatar"] is None
+assert z["slots"][0] == {**slot, "guest": False, "avatar": mark} and z["slots"][1]["guest"] is True and z["slots"][1]["avatar"]
+assert z["uptime_since"] == now - 90000 and z["started"] == now - 50 and z["watching"] == ["a", "visitor"] and "last_active" not in z and "guests" not in z
+assert [(s["watching"], s["streak"]) for s in z["streamers"]] == [(True, streak), (False, None)] and z["login_problem"] is False
+assert z["pending"] == ["Twitch account", "Old text"] and get("/api/state", lang="de")["pending"] == ["Twitch-Konto", "Old text"]
+mc.write_json(str(panel.STATE), {**state, "status": "error", "error": "in English", "problem": [["username", Message("name").pack()], [None, Message("nothing_saved").pack()]]})
+assert get("/api/state", lang="de")["error"] == "username: Nur Buchstaben, Ziffern und _ (höchstens 25 Zeichen).; Noch keine Einstellungen gespeichert."
+assert "problem" not in get("/api/state")
+mc.write_json(str(panel.STATE), {**state, "heartbeat": now - 60})
+z = get("/api/state")
+assert z["status"] == "offline" and z["slots"] == [] and not z["streamers"][0]["watching"] and z["uptime_since"] == now - 90000
+mc.write_json(str(panel.STATE), {**state, "heartbeat": now - 1000, "last_active": now - 1000})
+assert get("/api/state")["uptime_since"] is None
+older = {k: v for k, v in state.items() if k not in ("slots", "uptime_since", "last_active", "guests", "pending")}
+mc.write_json(str(panel.STATE), older)
+z = get("/api/state")
+assert z["slots"] == [] and z["uptime_since"] == now - 50 and z["pending"] == []
 panel.STATE.unlink()
-z = hole("/api/state")
+z = get("/api/state")
 assert z["status"] == "offline" and z["slots"] == [] and z["uptime_since"] is None
-ok("Zustand mit Plätzen, Laufzeit und Bildern, auch offline, von der alten Version und ganz leer")
+ok("state with slots, guests, streaks, uptime and pictures, also offline, from an older version and empty")
 
-# --- Bilder ---------------------------------------------------------------
-antwort = hole("/avatar/a")
-assert antwort.data.endswith(b"bild") and antwort.mimetype == "image/png" and "max-age=86400" in antwort.headers["Cache-Control"]
-assert antwort.headers["X-Content-Type-Options"] == "nosniff"
-assert web.get("/avatar/a", headers={"If-None-Match": antwort.headers["ETag"]}, base_url="https://localhost").status_code == 304
-(bilder / "boese").write_bytes(b"<svg onload=alert(1)>")
+# --- Images ---------------------------------------------------------------
+response = get(f"/avatar/a?v={mark}")
+assert response.data.endswith(b"picture") and response.mimetype == "image/png" and response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+assert response.headers["X-Content-Type-Options"] == "nosniff"
+for address in ("/avatar/a", "/avatar/a?v=0000000000"):
+    assert get(address).headers["Cache-Control"] == "no-cache", "only an address that changes with the picture may be kept forever"
+assert web.get("/avatar/a", headers={"If-None-Match": response.headers["ETag"]}, base_url="https://localhost").status_code == 304
+tmp = pictures / ".tmp-x"
+tmp.write_bytes(b"\x89PNG\r\n\x1a\nnew picture")
+os.replace(tmp, pictures / "a")
+mc.write_json(str(panel.STATE), state)
+fresh = get("/api/state")["streamers"][0]["avatar"]
+assert fresh != mark and get(f"/avatar/a?v={mark}").headers["Cache-Control"] == "no-cache" and "immutable" in get(f"/avatar/a?v={fresh}").headers["Cache-Control"]
+ok("a new profile picture gets a new address, everything else stays in the browser forever")
+(pictures / "evil").write_bytes(b"<svg onload=alert(1)>")
 (panel.DROP_IMAGES / ("f" * 32)).write_bytes(b"\xff\xd8\xffjpg")
-assert hole("/avatar/A").status_code == 200 and hole("/dropimg/" + "f" * 32).mimetype == "image/jpeg"
-for pfad in ("/avatar/b", "/avatar/boese", "/avatar/..", "/avatar/../web_auth.json", "/avatar/..%2fweb_auth.json", "/avatar/%2e%2e%2f%2e%2e%2fweb_auth.json",
-             "/avatar/.tmp-x", "/avatar/a%00", "/avatar/a%0a", "/dropimg/" + "e" * 32, "/dropimg/" + "F" * 32, "/dropimg/..%2favatare%2fa", "/dropimg/a"):
-    hole(pfad, 404)
-assert gast.get("/avatar/a").status_code == 401 and gast.get("/dropimg/" + "f" * 32).status_code == 401 and gast.get("/api/drops").status_code == 401
-ok("Bilder nur angemeldet, nur mit gültigem Namen und Inhalt")
+assert get("/avatar/A").status_code == 200 and get("/dropimg/" + "f" * 32).mimetype == "image/jpeg" and "immutable" in get("/dropimg/" + "f" * 32).headers["Cache-Control"]
+for path in ("/avatar/b", "/avatar/evil", "/avatar/..", "/avatar/../web_auth.json", "/avatar/..%2fweb_auth.json", "/avatar/%2e%2e%2f%2e%2e%2fweb_auth.json",
+             "/avatar/.tmp-x", "/avatar/a%00", "/avatar/a%0a", "/dropimg/" + "e" * 32, "/dropimg/" + "F" * 32, "/dropimg/..%2favatars%2fa", "/dropimg/a"):
+    get(path, 404)
+assert stranger.get("/avatar/a").status_code == 401 and stranger.get("/dropimg/" + "f" * 32).status_code == 401 and stranger.get("/api/drops").status_code == 401
+ok("images only for those who are signed in, only with a valid name and content")
 
 # --- Drops ----------------------------------------------------------------
-assert hole("/api/drops") == {"updated": None, "active": [], "available": [], "earned": []}
-mc.write_json(str(panel.DROPS), {"updated": 5, "active": [{"ends_at": jetzt - 1}, {"ends_at": jetzt + 60}], "available": [{"ends_at": None}, {"ends_at": 1}],
-                                 "earned": [{"name": str(i)} for i in range(80)], "bestand": [{"geheim": 1}]})
-d = hole("/api/drops")
-assert set(d) == {"updated", "active", "available", "earned"} and len(d["active"]) == 1 and len(d["available"]) == 1 and len(d["earned"]) == 60
-ok("Drops: Abgelaufenes fällt weg, höchstens 60 erhaltene")
+assert get("/api/drops") == {"updated": None, "active": [], "available": [], "earned": [], "games": [{"name": "Chess", "state": "unknown"}, {"name": "Sims", "state": "unknown"}]}
+busy = {"state": "watching", "channel": "visitor", "minutes": 7, "until": None}
+mc.write_json(str(panel.DROPS), {
+    "updated": 5, "active": [{"ends_at": now - 1}, {"ends_at": now + 60}],
+    "available": [{"id": "x", "ends_at": None, "hunt": busy}, {"ends_at": 1}, {"id": "skipped", "hunt": busy}, {"id": "back", "hunt": {**busy, "state": "skipped"}}, {"campaign": "from an older version"}],
+    "earned": [{"name": str(i), "kind": "belohnung" if i else "drop"} for i in range(80)], "stock": [{"secret": 1}], "games": [{"name": "chess", "state": "open"}]})
+d = get("/api/drops")
+assert set(d) == {"updated", "active", "available", "earned", "games"} and len(d["active"]) == 1 and len(d["earned"]) == 60
+assert [r["hunt"]["state"] for r in d["available"]] == ["watching", "skipped", "searching", "searching"] and d["available"][0]["hunt"] == busy
+assert d["available"][3]["id"] is None and d["available"][3]["categories"] == [] and [e["kind"] for e in d["earned"][:2]] == ["drop", "reward"]
+assert d["games"] == [{"name": "Chess", "state": "open"}, {"name": "Sims", "state": "unknown"}]
+panel.STATE.unlink()
+assert get("/api/drops")["available"][0]["hunt"]["state"] == "waiting", "nothing is watched while the miner is off"
+for part in ({"hunt": {**old["hunt"], "enabled": False}}, {"priority": ["STREAK", "ORDER"]}, {"defaults": {**old["defaults"], "claim_drops": False}}):
+    mc.write_json(str(panel.SETTINGS), {**old, **part})
+    assert {r["hunt"]["state"] for r in get("/api/drops")["available"]} == {"skipped", "off"}, part
+mc.write_json(str(panel.SETTINGS), old)
+ok("drops: what has expired is gone, 60 received ones at most, changed hunter settings show at once")
 
-# --- Verlauf --------------------------------------------------------------
-rng, ms = random.Random(1), int(jetzt * 1000)
-reihe, stand_punkte = [], 1000
+# --- History --------------------------------------------------------------
+rng, ms = random.Random(1), int(now * 1000)
+series, balance = [], 1000
+reasons = {"Watch": 10, "Claim": 50, "Spent": -5}
 for i in range(5000):
-    stand_punkte += rng.choice([10, 10, 50, -5])
-    reihe.append({"x": ms - (5000 - i) * 60000, "y": stand_punkte, "z": "Watch"})
-reihe[2000]["y"], reihe[3000]["y"] = 999999, -5
-reihe[4000] = {"x": reihe[4000]["x"], "y": reihe[3999]["y"] + 250, "z": "Raid"}
-notizen = [{"borderColor": f, "label": {"style": {}, "text": t}, "x": reihe[n]["x"]} for f, t, n in (
-    ("#45c1ff", "+300 - WATCH_STREAK", 10), ("#ffe045", "Decision: 0 - Schaffen wir es?", 20), ("#36b535", "Schaffen wir es?", 30),
-    ("#ff4545", "Noch mal?", 40), ("#123456", "unbekannt", 50))]
-(ANALYTICS / "ich").mkdir()
-(ANALYTICS / "ich/a.json").write_text(json.dumps({"series": reihe[::-1] + [{"x": 5}, "kaputt"], "annotations": notizen}))
-v = hole("/api/history/A?days=30")
+    z = rng.choice(["Watch", "Watch", "Claim", "Spent"])
+    balance += reasons[z]
+    series.append({"x": ms - (5000 - i) * 60000, "y": balance, "z": z})
+series[2000]["y"], series[3000]["y"] = 999999, -5
+series[4000] = {"x": series[4000]["x"], "y": series[3999]["y"] + 250, "z": "Raid"}
+notes = [{"borderColor": f, "label": {"style": {}, "text": t}, "x": series[n]["x"]} for f, t, n in (
+    ("#45c1ff", "+300 - WATCH_STREAK", 10), ("#ffe045", "Decision: 0 - Will it work?", 20), ("#36b535", "Will it work?", 30),
+    ("#ff4545", "Again?", 40), ("#123456", "unknown", 50))]
+(ANALYTICS / "me").mkdir()
+(ANALYTICS / "me/a.json").write_text(json.dumps({"series": series[::-1] + [{"x": 5}, "broken"], "annotations": notes}))
+v = get("/api/history/A?days=30")
 p = v["points"]
-assert len(p) == 600 and p[0] == reihe[0] and p[-1] == reihe[-1] and [q["x"] for q in p] == sorted(q["x"] for q in p)
-assert max(q["y"] for q in p) == 999999 and min(q["y"] for q in p) == -5 and set(p[0]) == {"x", "y", "z"}
-assert [(m["kind"], m["text"]) for m in v["marks"]] == [("streak", "+300"), ("bet", "Schaffen wir es?"), ("win", "Schaffen wir es?"), ("lose", "Noch mal?"), ("raid", "+250")]
-kurz = hole("/api/history/a?days=1")
-assert len(kurz["points"]) in range(598, 601) and kurz["points"][0]["x"] >= ms - 86400000
+assert len(p) == 600 and [{k: q[k] for k in "xyz"} for q in (p[0], p[-1])] == [series[0], series[-1]] and [q["x"] for q in p] == sorted(q["x"] for q in p)
+assert max(q["y"] for q in p) == 999999 and min(q["y"] for q in p) == -5 and set(p[0]) == {"x", "y", "z", "from"} and p[0]["from"] == {}
+for before, after in zip(p, p[1:]):
+    assert sum(after["from"].values()) == after["y"] - before["y"], "every step is explained completely"
+assert {k for q in p for k in q["from"]} <= {"watch", "claim", "bets", "raid", "other"}, {k for q in p for k in q["from"]}
+kinds = {k: [m for m in v["marks"] if m["kind"] == k] for k in ("streak", "bet", "win", "lose", "raid", "bonus", "watch", "spent")}
+assert sum(map(len, kinds.values())) == len(v["marks"]) and all(set(m) == {"x", "text", "kind", "amount", "count"} for m in v["marks"])
+assert [(kinds[k][0]["text"], kinds[k][0]["amount"]) for k in ("streak", "bet", "win", "lose", "raid")] == [
+    ("+300", 300), ("Will it work?", None), ("Will it work?", None), ("Again?", None), ("+250", 250)]
+assert 1 < len(kinds["bonus"]) <= 40 and 1 < len(kinds["watch"]) <= 40 and sum(m["count"] for m in kinds["bonus"]) > 900
+assert all(m["text"] == f"+{m['amount']}" for m in kinds["bonus"] + kinds["watch"]) and all(m["amount"] < 0 for m in kinds["spent"])
+short = get("/api/history/a?days=1")
+assert len(short["points"]) in range(598, 601) and short["points"][0]["x"] >= ms - 86400000
+few = timeline.build({"series": [{"x": 1, "y": 100, "z": "Watch"}, {"x": 2, "y": 150, "z": "Claim"}, {"x": 100000, "y": 50, "z": "Spent"}, {"x": 200000, "y": 230, "z": "Prediction"}, {"x": 900000, "y": 200, "z": "Spent"}],
+                      "annotations": [{"x": 100500, "borderColor": "#ffe045", "label": {"text": "Decision: 1 - Q"}}]}, 0)
+assert [q["from"] for q in few["points"]] == [{}, {"claim": 50}, {"bets": -100}, {"bets": 180}, {"other": -30}]
+assert [(m["kind"], m["text"]) for m in few["marks"]] == [("bonus", "+50"), ("bet", "Q"), ("spent", "-30")]
 for n in (0, 1, 2, 599, 600, 601, 1200):
-    duenn = timeline.thin(reihe[:n])
-    assert len(duenn) == min(n, 600) or n > 600 and 300 < len(duenn) <= 600
-    assert not n or duenn[0] == reihe[0] and duenn[-1] == reihe[n - 1]
-assert hole("/api/history/gibtsnicht") == {"points": [], "marks": []}
-hole("/api/history/..%2fx", 404)
-ok("Verlauf: höchstens 600 Punkte mit Anfang, Ende und Extremen, Markierungen mit Art")
+    thin = timeline.thin(series[:n])
+    assert len(thin) == min(n, 600) or n > 600 and 300 < len(thin) <= 600
+    assert not n or thin[0] == series[0] and thin[-1] == series[n - 1]
+assert get("/api/history/nobody") == {"points": [], "marks": []}
+get("/api/history/..%2fx", 404)
+ok("history: 600 points at most with start, end and extremes, every step says where its points came from, marks of all kinds")
 
-# --- Protokoll ------------------------------------------------------------
-datei = panel.EVENTS
-
-
-def schreiben(nummern, art="a", ende="\n"):
-    with open(datei, art, encoding="utf-8") as f:
-        f.write("".join(json.dumps({"id": n, "t": n, "level": "INFO", "event": None, "msg": f"Zeile {n} äöü"}, ensure_ascii=False) + "\n" for n in nummern[:-1]))
-        f.write(json.dumps({"id": nummern[-1], "t": 1, "level": "INFO", "event": None, "msg": "letzte"}) + ende)
+# --- Log ------------------------------------------------------------------
+file = panel.EVENTS
 
 
-assert hole("/api/events") == []
-schreiben([1, 2, 3])
-assert [r["id"] for r in hole("/api/events")] == [1, 2, 3] and [r["id"] for r in hole("/api/events?after=2")] == [3]
-with open(datei, "a") as f:
+def write(numbers, mode="a", end="\n"):
+    with open(file, mode, encoding="utf-8") as f:
+        f.write("".join(json.dumps({"id": n, "t": n, "level": "INFO", "event": None, "msg": f"Line {n} äöü"}, ensure_ascii=False) + "\n" for n in numbers[:-1]))
+        f.write(json.dumps({"id": numbers[-1], "t": 1, "level": "INFO", "event": None, "msg": "last"}) + end)
+
+
+assert get("/api/events") == []
+write([1, 2, 3])
+assert [r["id"] for r in get("/api/events")] == [1, 2, 3] and [r["id"] for r in get("/api/events?after=2")] == [3]
+with open(file, "a") as f:
     f.write('{"id": 4, "t": 1, "le')
-assert [r["id"] for r in hole("/api/events?after=2")] == [3]
-with open(datei, "a") as f:
-    f.write('vel": "INFO", "event": null, "msg": "fertig"}\nkeine Zeile\n{"id": "x"}\n')
-schreiben([5])
-assert [r["id"] for r in hole("/api/events?after=3")] == [4, 5]
-log = EventLog(datei)
+assert [r["id"] for r in get("/api/events?after=2")] == [3]
+with open(file, "a") as f:
+    f.write('vel": "INFO", "event": null, "msg": "done"}\nnot a line\n{"id": "x"}\n')
+write([5])
+assert [r["id"] for r in get("/api/events?after=3")] == [4, 5]
+log = EventLog(file)
 log.after()
-vorher = log.offset
-schreiben([6])
+before = log.offset
+write([6])
 log.after()
-assert log.offset > vorher and len(log.rows) == 6 and log.after(5)[0]["id"] == 6
-tmp = datei.with_suffix(".neu")
-tmp.write_text(datei.read_text().split("\n", 3)[3])  # der Miner kürzt vorn
-os.replace(tmp, datei)
+assert log.offset > before and len(log.rows) == 6 and log.after(5)[0]["id"] == 6
+tmp = file.with_suffix(".new")
+tmp.write_text(file.read_text().split("\n", 3)[3])  # the miner shortens it at the front
+os.replace(tmp, file)
 assert [r["id"] for r in log.after()] == [4, 5, 6]
-datei.unlink()
+file.unlink()
 assert log.after() == [] and log.last_id() == 0
-schreiben([1, 2], "w")
+write([1, 2], "w")
 assert [r["id"] for r in log.after()] == [1, 2]
-schreiben([1], "w")
+write([1], "w")
 assert [r["id"] for r in log.after()] == [1]
-schreiben(list(range(2, 3000)))
-assert len(hole("/api/events")) == 1500 and hole("/api/events")[-1]["id"] == 2999
+write(list(range(2, 3000)))
+assert len(get("/api/events")) == 1500 and get("/api/events")[-1]["id"] == 2999
 t = time.perf_counter()
 for _ in range(50):
     log.after(2998)
 assert time.perf_counter() - t < 0.5
-ok("Protokoll wird nur weitergelesen, übersteht halbe Zeilen, Kürzen und Neuanlegen")
+ok("the log is only read further, survives half lines, shortening and starting over")
 
-# --- Wettbuch -------------------------------------------------------------
-wette = "EventPrediction(event_id=1, streamer=Streamer(username=a, channel_id=1, channel_points=1k), title=Klappt es?) - Decision: 0: Ja (BLUE) - Result: WIN, Gained: +1.2k"
-
-
-def ereignis(nummer, art, text):
-    with open(datei, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"id": nummer, "t": nummer, "level": "INFO", "event": art, "msg": text}) + "\n")
+# --- Bet book -------------------------------------------------------------
+bet = "EventPrediction(event_id=1, streamer=Streamer(username=a, channel_id=1, channel_points=1k), title=Will it work?) - Decision: 0: Yes (BLUE) - Result: WIN, Gained: +1.2k"
 
 
-buch = BetBook(CONFIG / "points" / "wetten.json")
-buch.update(log)
-ereignis(3000, "BET_WIN", wette)
-ereignis(3001, "BET_FAILED", "Failed")
-buch.update(log), buch.update(log)
-assert buch.summary()["counts"] == {"WIN": 1, "FAILED": 1} and buch.summary()["rows"][0]["pick"] == "Ja"
-assert BetBook(CONFIG / "points" / "wetten.json").summary() == buch.summary()
-datei.unlink()
-ereignis(1, "BET_WIN", wette)
-buch.update(log)
-assert buch.summary()["counts"]["WIN"] == 2
-ok("Wettbuch zählt jede Wette einmal, auch wenn das Protokoll neu beginnt")
-
-# --- Punkte-Tagebuch und Wettbuch hängen nicht voneinander ab --------------
-gerufen, schlaf = [], panel.time.sleep
+def event(number, kind, text):
+    with open(file, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"id": number, "t": number, "level": "INFO", "event": kind, "msg": text}) + "\n")
 
 
-class Ende(BaseException):
+book = BetBook(CONFIG / "points" / "test_bets.json")
+book.update(log)
+event(3000, "BET_WIN", bet)
+event(3001, "BET_FAILED", "Failed")
+book.update(log), book.update(log)
+assert book.summary()["counts"] == {"WIN": 1, "FAILED": 1} and book.summary()["rows"][0]["pick"] == "Yes"
+assert BetBook(CONFIG / "points" / "test_bets.json").summary() == book.summary()
+file.unlink()
+event(1, "BET_WIN", bet)
+book.update(log)
+assert book.summary()["counts"]["WIN"] == 2
+ok("the bet book counts every bet once, even if the log starts over")
+
+# --- Ledger and bet book do not depend on each other ----------------------
+called, sleep = [], panel.time.sleep
+
+
+class End(BaseException):
     pass
 
 
-def einmal(sekunden):
-    raise Ende
+def once(seconds):
+    raise End
 
 
-def kaputt(*_):
-    raise RuntimeError("Tagebuch kaputt")
+def broken(*_):
+    raise RuntimeError("ledger broken")
 
 
-echtes_buch, panel.ledger.update = panel.ledger.update, kaputt
-mc.write_json(str(panel.STATE), stand)
-panel.bets.update = lambda log: gerufen.append(log)
-panel.time.sleep = einmal
+real_update, panel.ledger.update = panel.ledger.update, broken
+mc.write_json(str(panel.STATE), state)
+panel.bets.update = lambda log: called.append(log)
+panel.time.sleep = once
 try:
     panel.keep_books()
-except Ende:
+except End:
     pass
-panel.time.sleep, panel.ledger.update = schlaf, echtes_buch
-assert gerufen == [panel.log]
-ok("ein Fehler im Punkte-Tagebuch hält das Wettbuch nicht auf")
+panel.time.sleep, panel.ledger.update = sleep, real_update
+assert called == [panel.log]
+ok("an error in the points ledger does not hold up the bet book")
+panel.ledger.update({"started": 1, "streamers": [], "guests": [{"name": "visitor", "gained": 10, "history": {"WATCH": {"amount": 10, "counter": 1}}}]}, "Europe/Berlin")
+points = get("/api/points/today")
+assert points["guests"] == ["visitor"] and points["rows"]["visitor"] == {"watch": [10, 1]} and get("/api/points/start")["guests"] == []
+ok("points of guests are booked and marked")
 
-# --- Beschädigte Dateien --------------------------------------------------
-punkte = CONFIG / "points"
+# --- Corrupt files --------------------------------------------------------
+folder = CONFIG / "points"
 
 
-def beiseite(name):
-    return [p.read_text() for p in sorted(CONFIG.rglob(f"{name}.defekt-*"))]
+def aside(name):
+    return [p.read_text() for p in sorted(CONFIG.rglob(f"{name}.corrupt-*"))]
 
 
-for inhalt in ('{"session": 1, "se', "", '["falsche Form"]'):
-    for p in punkte.glob("current.json*"):
+for content in ('{"session": 1, "se', "", '["wrong shape"]'):
+    for p in folder.glob("current.json*"):
         p.unlink()
-    (punkte / "current.json").write_text(inhalt)
-    buch = Ledger(punkte)
-    assert buch.rows(None) == ({}, None) and beiseite("current.json") == [inhalt], inhalt
-    buch.update({"started": 1, "streamers": [{"name": "a", "gained": 10, "history": {"WATCH": {"amount": 10, "counter": 1}}}]}, "Europe/Berlin")
-    assert Ledger(punkte).rows(None)[0] == {"a": {"watch": [10, 1]}} and beiseite("current.json") == [inhalt]
+    (folder / "current.json").write_text(content)
+    book = Ledger(folder)
+    assert book.rows(None) == ({}, None) and aside("current.json") == [content], content
+    book.update({"started": 1, "streamers": [{"name": "a", "gained": 10, "history": {"WATCH": {"amount": 10, "counter": 1}}}]}, "Europe/Berlin")
+    assert Ledger(folder).rows(None)[0] == {"a": {"watch": [10, 1]}} and aside("current.json") == [content]
 for n in (1, 2):
-    (punkte / "doppelt.json").write_text(f"{{{n}")
-    assert mc.read_json(punkte / "doppelt.json", "nichts") == "nichts"
-assert sorted(beiseite("doppelt.json")) == ["{1", "{2"]
-(punkte / "bets.json").write_text("{kaputt")
-assert BetBook(punkte / "bets.json").summary()["counts"] == {} and beiseite("bets.json") == ["{kaputt"]
-panel.SETTINGS.write_bytes(b"\xff\xfe kaputt")
-assert hole("/api/settings")["settings"]["username"] == "" and not panel.SETTINGS.exists() and len(list(CONFIG.glob("settings.json.defekt-*"))) == 1
+    (folder / "twice.json").write_text(f"{{{n}")
+    assert mc.read_json(folder / "twice.json", "nothing") == "nothing"
+assert sorted(aside("twice.json")) == ["{1", "{2"]
+(folder / "bets.json").write_text("{broken")
+assert BetBook(folder / "bets.json").summary()["counts"] == {} and aside("bets.json") == ["{broken"]
+panel.SETTINGS.write_bytes(b"\xff\xfe broken")
+assert get("/api/settings")["settings"]["username"] == "" and not panel.SETTINGS.exists() and len(list(CONFIG.glob("settings.json.corrupt-*"))) == 1
 panel.CONTROL.write_text("{")
-assert web.post("/api/miner/stop", headers=KOPF, base_url="https://localhost").status_code == 200
-assert mc.read_json(str(panel.CONTROL)) == {"paused": True} and beiseite("control.json") == ["{"]
-ok("beschädigte Dateien landen als *.defekt-<zeit> daneben und werden nie überschrieben")
+assert web.post("/api/miner/stop", headers=HEAD, base_url="https://localhost").status_code == 200
+assert mc.read_json(str(panel.CONTROL)) == {"paused": True} and aside("control.json") == ["{"]
+ok("corrupt files are moved to *.corrupt-<time> and never overwritten")
 
-gesichert = []
-echt_fsync, os.fsync = os.fsync, lambda fd: gesichert.append(fd)
+synced = []
+real_fsync, os.fsync = os.fsync, lambda fd: synced.append(fd)
 mc.write_json(str(CONFIG / "x.json"), {"a": "ä"})
 mc.write_json(str(CONFIG / "x.json"), {"a": "ö"}, sync=False)
-os.fsync = echt_fsync
-assert len(gesichert) == 1 and mc.read_json(str(CONFIG / "x.json")) == {"a": "ö"} and (CONFIG / "x.json").stat().st_mode & 0o777 == 0o600
+os.fsync = real_fsync
+assert len(synced) == 1 and mc.read_json(str(CONFIG / "x.json")) == {"a": "ö"} and (CONFIG / "x.json").stat().st_mode & 0o777 == 0o600
 try:
     mc.write_json(str(CONFIG / "x.json"), {"a": object()})
-    raise SystemExit("Fehler nicht gemeldet")
+    raise SystemExit("error not reported")
 except TypeError:
     pass
 assert mc.read_json(str(CONFIG / "x.json")) == {"a": "ö"} and not list(CONFIG.glob(".tmp-*"))
-ok("Schreiben ist atomar, wartet auf die Platte und lässt nichts liegen")
+ok("writing is atomic, waits for the disk and leaves nothing behind")
 
-# --- Meldung im Miner, Reihenfolge der Module -----------------------------
-lauf = """
-import run, miner_config as mc
-class Stopp(BaseException): pass
-def stopp(_): raise Stopp
+# --- What the miner says, order of the modules ----------------------------
+script = """
+import run
+class Stop(BaseException): pass
+def stop(_): raise Stop
 run.SETTINGS.write_text('{"username": ')
-run.time.sleep = stopp
+run.time.sleep = stop
 try: run.load_settings()
-except Stopp: pass
-print(run.state.data["status"], run.state.data["error"])
+except Stop: pass
+print(run.state.data["status"], run.state.data["error"], run.state.data["problem"][0][1]["key"])
 """
-aus = subprocess.run([sys.executable, "-c", lauf], cwd="/app", capture_output=True, text=True)
-assert aus.stdout.startswith("error settings.json war beschädigt und liegt jetzt als config/settings.json.defekt-"), (aus.stdout, aus.stderr)
-ok("der Miner sagt, wo die beschädigte settings.json liegt")
-for modul in ("hls_playback", "drops_filter", "plaetze", "streak_speicher", "kanal_sync", "drops_stand", "bilder", "run"):
-    aus = subprocess.run([sys.executable, "-c", f"import {modul}, run"], cwd="/app", capture_output=True, text=True)
-    assert aus.returncode == 0, (modul, aus.stderr[-800:])
-ok("jedes Modul darf zuerst geladen werden, auch hls_playback")
-print("ALLES OK")
+out = subprocess.run([sys.executable, "-c", script], cwd="/app", capture_output=True, text=True)
+assert out.stdout.startswith("error settings.json was corrupt and has been moved to config/settings.json.corrupt-") and "settings_corrupt" in out.stdout, (out.stdout, out.stderr)
+ok("the miner says where the corrupt settings.json is")
+for module in sorted(p.stem for p in Path("/app").glob("*.py") if p.stem != "start"):
+    out = subprocess.run([sys.executable, "-c", f"import {module}, run"], cwd="/app", capture_output=True, text=True)
+    assert out.returncode == 0, (module, out.stderr[-800:])
+ok("every module may be loaded first, hls_playback as well")
+print("ALL OK")

@@ -1,0 +1,65 @@
+/* Channels: favorites large on the left, followed and ignored ones on the right. On narrow pages the button group switches between them. */
+.ch-page, .ch-sheet { --ch-share: 45%; --ch-accent: color-mix(in srgb, var(--md-primary-container) var(--ch-share), var(--md-surface-container)); }
+:root[data-theme=dark] :is(.ch-page, .ch-sheet) { --ch-share: 22%; } /* in the dark, primary-container is almost as bright as primary */
+
+.ch-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@container page (width < 860px) {
+  .ch-page:not([data-part=favorites]) > .part-favorites, .ch-page:not([data-part=followed]) > .part-followed, .ch-page:not([data-part=ignored]) > .part-ignored { display: none; }
+  .ch-page > .section h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the button group says it already */
+  .ch-page > .section > header { min-height: 0; }
+}
+@container page (width >= 860px) {
+  .ch-page { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); grid-template-rows: auto 1fr; gap: 36px 32px; } .ch-page > .ch-parts { display: none; } .ch-page > .part-favorites { grid-row: 1 / 3; }
+}
+
+/* --- Rows --- */
+.ch-page :is(.list, .chips) { overflow-anchor: none; } /* otherwise the page jumps along when rows change places */
+.ch-page :is(.ch-favorite, .ch-followed, .chip.removable) { transition: translate var(--spatial-fast), scale var(--spatial-fast), box-shadow var(--effects), border-radius var(--spatial-fast), background-color var(--effects), color var(--effects), z-index 0s 350ms; }
+.ch-page :is(.ch-favorite, .ch-followed, .chip.removable).ch-still { transition: none; }
+.ch-page .ch-new { animation: ch-new var(--effects-slow); } @keyframes ch-new { from { opacity: 0; scale: .94; } }
+.ch-page .ch-favorite { position: relative; z-index: 0; column-gap: 12px; min-height: 72px; padding: 4px 8px 4px 0; }
+.ch-favorite > .leading { display: flex; align-items: center; gap: 12px; } .ch-favorite > .trailing { gap: 8px; }
+.ch-favorite :is(.ch-handle, .trailing) { position: relative; z-index: 1; }
+
+/* Handle with the rank: the place in the list is the priority */
+.ch-handle { display: flex; align-items: center; gap: 2px; align-self: stretch; min-width: 68px; min-height: 64px; padding-left: 10px; border-radius: inherit; color: var(--md-on-surface-variant); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ch-handle .icon { opacity: .7; transition: opacity var(--effects); } .ch-handle:is(:hover, :focus-visible) .icon, .dragging .ch-handle .icon { opacity: 1; } .ch-handle:focus-visible { outline-offset: -4px; border-radius: 20px; }
+.ch-rank { min-width: 1.5em; text-align: center; font: var(--title-l); font-variation-settings: 'ROND' 100; color: var(--md-primary); }
+
+/* The name opens the sheet, it can be hit anywhere on the row */
+.ch-name { font: inherit; text-align: left; overflow-wrap: anywhere; } .ch-name:focus-visible { outline: none; }
+.ch-name::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--effects-fast); }
+@media (hover: hover) { .ch-name:hover::after { opacity: var(--hover); } } .ch-name:active::after { opacity: var(--press); } .ch-name:focus-visible::after { background: none; opacity: 1; border-radius: var(--r-m); outline: 3px solid var(--md-secondary); outline-offset: -3px; }
+.ch-tune { margin-right: 8px; color: var(--md-primary); pointer-events: none; } .ch-tune .icon { width: 20px; height: 20px; } .all-default .ch-tune { color: var(--md-on-surface-variant); opacity: .6; }
+
+.ch-info { display: flex; flex-wrap: wrap; gap: 0 14px; } .ch-info > span, .ch-live { display: inline-flex; align-items: center; gap: 4px; } :is(.ch-info, .ch-live) .icon { width: 16px; height: 16px; }
+.ch-live { color: color-mix(in srgb, var(--live) 85%, var(--md-on-surface)); font-weight: 600; } :is(.ch-own, .ch-watching) { color: var(--md-primary); font-weight: 600; } :is(.ch-error, .ch-streak.danger) { color: var(--md-error); font-weight: 600; } .ch-streak .icon { color: var(--streak); } .ch-streak.danger .icon { color: inherit; } .ch-short { display: none; }
+.ch-favorite.off :is(.ch-rank, .title) { color: var(--md-on-surface-variant); } .ch-favorite.off .avatar { opacity: .6; filter: grayscale(1); }
+.ch-page .ch-favorite.watching { --avatar-ring: var(--ch-accent); background: var(--ch-accent); border-radius: var(--r-l2); } .ch-page .ch-favorite.watching :is(.text, .ch-handle, .ch-more) { color: var(--md-on-surface); } /* has one of the two slots right now */
+
+.ch-sorting { cursor: grabbing; }
+.ch-page .ch-favorite.dragging { --avatar-ring: var(--md-surface-container-highest); z-index: 2; transition-property: scale, box-shadow, border-radius, background-color; scale: 1.02; border-radius: var(--r-l2); background: var(--md-surface-container-highest); box-shadow: var(--shadow-3); } .dragging .ch-handle { cursor: grabbing; }
+@container page (width < 520px) {
+  .ch-page .ch-favorite { column-gap: 10px; padding-right: 4px; } .ch-favorite > .leading { gap: 6px; } .ch-favorite > .trailing { gap: 2px; } .ch-tune, .ch-page .ch-long { display: none; } .ch-page .ch-short { display: inline; } .ch-page .ch-info { gap: 0 8px; font: var(--body-s); }
+  .ch-handle { flex-direction: column; justify-content: center; gap: 0; min-width: 48px; padding: 0; } .ch-handle .icon { order: 1; width: 20px; height: 20px; } .ch-rank { line-height: 1.5rem; }
+}
+.ch-after > p { display: flex; align-items: center; gap: 12px; padding: 4px 16px 4px 10px; color: var(--md-on-surface-variant); }
+.ch-notices { display: grid; gap: 8px; } .ch-notices .btn { --btn-fg: currentColor; } .ch-ignored-note { padding: 0 4px; } .ch-page :is(.ch-notices, .ch-after, .ch-rest, .ch-ignored-note):empty { display: none; }
+
+/* --- Add channels --- */
+.ch-add { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .ch-add > .field { min-height: 56px; padding-right: 8px; border-radius: 28px; background: var(--md-surface-container-high); } .ch-add > .field:focus-within { border-radius: 28px; } .ch-add > .field input { padding: 0 8px 0 24px; text-overflow: ellipsis; }
+.ch-suggestions { position: absolute; z-index: 5; top: 60px; left: 0; right: 0; padding: 4px; border-radius: var(--r-l2); background: var(--md-surface-container-high); box-shadow: var(--shadow-2); animation: dialog var(--effects); }
+.ch-suggestions > div { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 16px 4px 12px; border-radius: var(--r-l); font: var(--body-l); cursor: pointer; } .ch-option { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ch-suggestions .avatar { width: 36px; height: 36px; } .ch-suggestions .ch-live { font: var(--label-m); }
+@media (hover: hover) { .ch-suggestions > div:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); } } .ch-suggestions > [aria-selected=true] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ch-feedback { display: grid; gap: 4px; padding: 0 12px; color: var(--md-on-surface-variant); } .ch-feedback:empty { display: none; } .ch-feedback p { display: flex; align-items: center; gap: 8px; min-height: 32px; overflow-wrap: anywhere; } .ch-feedback .icon { width: 20px; height: 20px; } .ch-feedback .good > .icon { color: var(--good); } .ch-feedback .bad { color: var(--md-error); }
+
+/* --- Followed and ignored channels --- */
+.ch-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; } .ch-filter { display: flex; align-items: center; gap: 8px; } .ch-filter .search { min-width: 0; max-width: none; } .ch-rest { justify-self: start; padding: 0 4px; }
+.ch-page .ch-followed { column-gap: 12px; padding: 8px 12px; } .ch-followed > .trailing { gap: 8px; }
+
+/* --- Sheet "customize channel": own values stand out from the default --- */
+.ch-sheet-head { --avatar-ring: var(--md-surface-container-low); display: flex; align-items: center; gap: 20px; padding: 0 8px; } .ch-sheet-head > div { display: grid; gap: 4px; justify-items: start; min-width: 0; } .ch-sheet-head b { display: block; font: var(--title-m); } .ch-sheet-head p > span:not(.ch-streak) { color: var(--md-on-surface-variant); } .ch-sheet-actions:not(:empty) { margin-top: 8px; }
+.ch-own-mark { display: none; } .own .ch-own-mark { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--md-primary); font: var(--label-m); } .ch-own-mark .icon { width: 16px; height: 16px; }
+.ch-sheet .row.own { background: var(--ch-accent); } .ch-sheet .own > .content > .text { color: var(--md-on-surface); }
+.ch-sheet .segmented > button[aria-checked=true] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } /* the default stays calm, own values stand out */
+.ch-sheet .own .segmented > button[aria-checked=true] { background: var(--md-primary); color: var(--md-on-primary); }

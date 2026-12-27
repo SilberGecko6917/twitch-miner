@@ -1,6 +1,6 @@
-"""Wettbuch: Ergebnisse der Wetten, aus dem Protokoll des Miners gelesen.
+"""Bet book: results of the bets, read from the miner's log.
 
-Das Protokoll wird laufend gekürzt. Hier bleiben die Ergebnisse erhalten.
+The log is shortened all the time. The results stay here.
 """
 import re
 import threading
@@ -9,13 +9,13 @@ import miner_config as mc
 
 KEEP = 500
 RESULT = re.compile(r"(.*) - Decision: \w+: (.*) \(\w+\) - Result: (WIN|LOSE|REFUND), \w+: (\S+)", re.S)
-# Lange und kurze Form ("Kurze Meldungen") des Miners
+# Long and short form ("less" in the logger settings) of the miner
 HEADS = [re.compile(r"EventPrediction\(event_id=[^,]*, streamer=Streamer\(username=(\w+),.*?\), title=(.*)\)", re.S),
          re.compile(r"EventPrediction: (\w+) \([^)]*\) - (.*)", re.S)]
 
 
 def parse(message):
-    """Kanal, Frage, gewählte Antwort, Ergebnis und Gewinn einer beendeten Wette."""
+    """Channel, question, chosen answer, result and gain of a finished bet."""
     result = RESULT.fullmatch(message)
     head = result and next((m for p in HEADS if (m := p.fullmatch(result[1]))), None)
     if not head:
@@ -39,11 +39,11 @@ class BetBook:
                 and isinstance(now["counts"], dict) and isinstance(now["rows"], list))
 
     def update(self, log):
-        """Übernimmt neue Einträge aus dem Protokoll (EventLog)."""
+        """Takes over new entries from the log (EventLog)."""
         with self.lock:
             now, newest = self.now, log.last_id()
             if newest and newest < now["last"]:
-                now["last"] = 0  # Protokoll wurde neu angelegt
+                now["last"] = 0  # the log started over
             fresh = log.after(now["last"])
             if not fresh:
                 return

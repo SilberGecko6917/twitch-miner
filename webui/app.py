@@ -1,5 +1,6 @@
-"""Weboberfläche für den Twitch Miner (HTTPS, Passwortschutz)."""
+"""Panel for the Twitch Miner (HTTPS, password protected)."""
 import gzip
+import hashlib
 import os
 import re
 import secrets
@@ -23,12 +24,13 @@ import timeline
 from bets import BetBook
 from eventlog import EventLog
 from ledger import Ledger, totals
+from messages import LANGUAGES, Message, Problem, say, unpack
 
-APP = Path(__file__).resolve().parent.parent  # im Image /app, hier liegt auch der Miner
+APP = Path(__file__).resolve().parent.parent  # /app in the image, the miner is there too
 
 
 def folder(variable, name):
-    """Ordner aus der Umgebung, sonst /name (eigener Container) oder neben dem Miner."""
+    """A folder from the environment, otherwise /name (own container) or next to the miner."""
     given, mounted = os.environ.get(variable), Path("/") / name
     return Path(given) if given else mounted if mounted.is_dir() else APP / name
 
@@ -38,13 +40,14 @@ ANALYTICS = folder("ANALYTICS_DIR", "analytics")
 PORT = int(os.environ.get("PORT", "8443"))
 SETTINGS, CONTROL, AUTH = CONFIG / "settings.json", CONFIG / "control.json", CONFIG / "web_auth.json"
 INITIAL_PASSWORD = CONFIG / "initial_password.txt"
-TEMPLATE = Path(__file__).with_name("vorlage.json")
+TEMPLATE = Path(__file__).with_name("template.json")
 STATE, EVENTS = CONFIG / "runtime/state.json", CONFIG / "runtime/events.jsonl"
 SESSIONS, DROPS = CONFIG / "runtime/sessions.json", CONFIG / "runtime/drops.json"
-AVATARS, DROP_IMAGES = CONFIG / "bilder/avatare", CONFIG / "bilder/drops"
-UPTIME_GAP = 15 * 60  # so lange darf der Miner für die Laufzeit höchstens weg sein
+AVATARS, DROP_IMAGES = CONFIG / "images/avatars", CONFIG / "images/drops"
+UPTIME_GAP = 15 * 60  # how long the miner may be away without the uptime starting over
 
 write_lock = threading.Lock()
+mc.upgrade_layout(CONFIG)
 
 
 def private_write(path, text):
@@ -65,13 +68,13 @@ def load_auth():
 
 
 def first_settings():
-    """Neue Installation: mit der mitgelieferten Vorlage beginnen, falls es eine gibt."""
+    """New installation: start with the template that comes along, if there is one."""
     if SETTINGS.exists() or not TEMPLATE.exists():
         return
     try:
         settings, _ = import_config.read(TEMPLATE.read_text("utf-8"), mc.validate({})[0])
     except (OSError, ValueError) as error:
-        print(f"vorlage.json wird nicht verwendet: {error}", flush=True)
+        print(f"template.json is not used: {error}", flush=True)
         return
     mc.write_json(str(SETTINGS), settings)
 
@@ -86,11 +89,32 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(days=14),
 )
 
-# --- Zugriffsschutz -------------------------------------------------------
+# --- Language ---------------------------------------------------------------
+def language():
+    """The panel says which language it shows. Everyone else gets the setting or what their browser asks for."""
+    asked = request.headers.get("X-Miner-Lang")
+    if asked in LANGUAGES:
+        return asked
+    chosen = current_settings()["appearance"]["language"]
+    if chosen in LANGUAGES:
+        return chosen
+    return "de" if (request.accept_languages.best or "").lower().startswith("de") else "en"
+
+
+def refuse(status, text, fields=None):
+    """Error answer in the language of the panel. text: Message or its key, fields: path -> Message."""
+    lang = language()
+    answer = {"error": say(text if isinstance(text, Message) else Message(text), lang)}
+    if fields:
+        answer["fields"] = {path: say(text, lang) for path, text in fields.items()}
+    return jsonify(answer), status
+
+
+# --- Access -----------------------------------------------------------------
 PUBLIC = {"index", "static_file", "logo", "me", "login"}
 MAX_FAILS, LOCK_SECONDS = 5, 300
 fails, fails_lock = {}, threading.Lock()
-checking = threading.BoundedSemaphore(2)  # jede Prüfung ist absichtlich langsam und braucht 32 MB
+checking = threading.BoundedSemaphore(2)  # every check is slow on purpose and takes 32 MB
 
 
 def logged_in():
@@ -99,11 +123,11 @@ def logged_in():
 
 @app.before_request
 def guard():
-    # Eigener Header: fremde Seiten können ihn ohne CORS-Freigabe nicht senden
+    # Header of our own: other sites cannot send it without CORS permission
     if request.method not in ("GET", "HEAD") and request.headers.get("X-Miner-UI") != "1":
         abort(403)
     if request.endpoint not in PUBLIC and not logged_in():
-        return jsonify(error="Bitte anmelden."), 401
+        return refuse(401, "sign_in")
 
 
 @app.after_request
@@ -113,9 +137,9 @@ def headers(response):
                                    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
     })
-    if not response.headers.get("Cache-Control", "").startswith("private"):  # Bilder setzen es selbst
+    if request.endpoint not in ("avatar", "drop_image"):  # images set it themselves
         response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") else "no-cache"
-    # Der Zustand von hunderten Kanälen wird alle paar Sekunden geladen
+    # The state of hundreds of channels is loaded every few seconds
     if response.mimetype == "application/json" and "gzip" in request.headers.get("Accept-Encoding", ""):
         data = response.get_data()
         if len(data) > 1000:
@@ -126,9 +150,9 @@ def headers(response):
 
 
 def attempt(who):
-    """Zählt einen Versuch, bevor geprüft wird. Gibt 0 oder die Sekunden bis zum nächsten erlaubten zurück.
+    """Counts an attempt before it is checked. Returns 0 or the seconds until the next one is allowed.
 
-    Würde erst danach gezählt, käme man mit vielen gleichzeitigen Versuchen an der Grenze vorbei.
+    Counting afterwards would let many attempts at the same time slip past the limit.
     """
     now = time.time()
     with fails_lock:
@@ -142,24 +166,24 @@ def attempt(who):
 
 
 def check_password(password):
-    """Prüft das Passwort und zählt Fehlversuche; gibt eine Fehlerantwort oder None zurück."""
-    # Hinter einem Proxy haben alle dieselbe Adresse. Wer angemeldet ist, wird deshalb getrennt
-    # gezählt, damit ihn Fremde mit ihren Fehlversuchen nicht aussperren
-    who = "angemeldet" if session.get("v") == auth["version"] else request.remote_addr
+    """Checks the password and counts failures; returns an error answer or None."""
+    # Behind a proxy everybody has the same address. Whoever is signed in is therefore counted
+    # separately, so that strangers cannot lock them out with their failures
+    who = "signed in" if session.get("v") == auth["version"] else request.remote_addr
     wait = attempt(who)
     if wait:
-        return jsonify(error=f"Zu viele Versuche. Bitte {wait} Sekunden warten."), 429
+        return refuse(429, Message("wait", seconds=wait))
     if not checking.acquire(blocking=False):
-        with fails_lock:  # nicht geprüft, also auch nicht gezählt
+        with fails_lock:  # not checked, so not counted either
             count, last = fails.get(who, (1, 0))
             fails[who] = (count - 1, last)
-        return jsonify(error="Gerade laufen schon andere Versuche. Bitte gleich noch einmal probieren."), 429
+        return refuse(429, "busy")
     try:
         right = isinstance(password, str) and check_password_hash(auth["hash"], password[:200])
     finally:
         checking.release()
     if not right:
-        return jsonify(error="Das Passwort stimmt nicht."), 403
+        return refuse(403, "wrong_password")
     with fails_lock:
         fails.pop(who, None)
     return None
@@ -186,7 +210,7 @@ def static_file(name):
 def me():
     look = current_settings()["appearance"]
     return jsonify(logged_in=logged_in(), protected=not auth.get("open"),
-                   name=look["name"], color=look["color"], variant=look["variant"])
+                   name=look["name"], color=look["color"], variant=look["variant"], language=look["language"])
 
 
 @app.get("/logo")
@@ -218,7 +242,7 @@ def change_password():
     data = body()
     new = data.get("new")
     if not isinstance(new, str) or not 10 <= len(new) <= 200:
-        return jsonify(error="Das neue Passwort braucht mindestens 10 Zeichen."), 400
+        return refuse(400, "short_password")
     problem = check_password(data.get("current"))
     if problem:
         return problem
@@ -232,9 +256,9 @@ def change_password():
 
 @app.post("/api/protection")
 def protection():
-    """Schaltet den Passwortschutz um. Beide Richtungen verlangen das Passwort:
+    """Switches the password protection. Both directions ask for the password:
 
-    aus, damit es kein Fremder abschaltet; an, damit sich niemand selbst aussperrt.
+    off, so that no stranger can do it; on, so that nobody locks themselves out.
     """
     data = body()
     if not isinstance(data.get("on"), bool):
@@ -255,8 +279,8 @@ def current_settings():
 
 
 def miner_version():
-    """Miner und Panel laufen aus demselben Image, also steht die Version auch hier."""
-    for base in (APP, APP / "upstream"):  # im Image, im Repo
+    """Miner and panel run from the same image, so the version is here as well."""
+    for base in (APP, APP / "upstream"):  # in the image, in the repository
         try:
             text = (base / "TwitchChannelPointsMiner/__init__.py").read_text(encoding="utf-8")
             return re.search(r'__version__\s*=\s*"([^"]+)"', text)[1]
@@ -270,7 +294,7 @@ def meta():
     return jsonify(events=mc.EVENTS, colors=mc.COLORS, priorities=mc.PRIORITIES,
                    strategies=mc.STRATEGIES, delay_modes=mc.DELAY_MODES,
                    conditions=mc.CONDITIONS, filter_keys=mc.FILTER_KEYS, chat=mc.CHAT,
-                   levels=mc.LEVELS, switches=mc.SWITCHES, variants=mc.VARIANTS,
+                   levels=mc.LEVELS, switches=mc.SWITCHES, variants=mc.VARIANTS, languages=mc.UI_LANGUAGES,
                    secret=mc.SECRET_SET,
                    secrets=[f"notifications.{a}.{b}" for a, b in mc.SECRETS],
                    version=miner_version())
@@ -278,21 +302,31 @@ def meta():
 
 @app.get("/api/state")
 def get_state():
-    state, now = mc.read_json(STATE, {}) or {}, time.time()
+    state, now, lang = mc.read_json(STATE, {}) or {}, time.time(), language()
     if now - state.get("heartbeat", 0) > 30:
         state["status"] = "offline"
     running = state.get("status") == "running"
-    # Ohne Pause über 15 Minuten: der Miner führt die Zeit über Neustarts hinweg weiter
+    # Without a break of more than 15 minutes: the miner carries the time over restarts
     active = state.pop("last_active", None) or state.get("heartbeat", 0)
     state["uptime_since"] = state.get("uptime_since") or state.get("started")
     if now - active > UPTIME_GAP:
         state["uptime_since"] = None
     state["now"] = now
     state["login_problem"] = state.get("login_problem") is True
+    problem = [(path, say(unpack(text), lang)) for path, text in state.pop("problem", None) or []]
+    if problem:
+        state["error"] = "; ".join(f"{path}: {text}" if path else text for path, text in problem)
+    state["pending"] = [say(unpack(p), lang) for p in state.get("pending", [])]
+    state.pop("guests", None)  # only for the ledger
+
     slots = state["slots"] = state.get("slots", []) if running else []
     watched, faces = {s["name"] for s in slots}, avatars()
     for s in state.get("streamers", []):
-        s["watching"], s["avatar"] = s["name"] in watched, s["name"] in faces
+        s["watching"], s["avatar"] = s["name"] in watched, faces.get(s["name"])
+        s.setdefault("streak", None)
+    for s in slots:
+        s["avatar"] = faces.get(s["name"])
+        s.setdefault("guest", False)
     state["watching"] = ([s["name"] for s in slots] or ledger.watching()) if running else []
     state["saved_rev"] = mc.revision(current_settings())
     return jsonify(state)
@@ -310,32 +344,32 @@ def put_settings():
     with write_lock:
         current = current_settings()
         if data.get("rev") != mc.revision(current):
-            return jsonify(error="Die Einstellungen wurden inzwischen woanders geändert. "
-                                 "Bitte die Seite neu laden."), 409
+            return refuse(409, "changed_elsewhere")
         settings, errors = mc.validate(mc.unmask(data.get("settings"), current))
         errors.update({k: v for k, v in mc.withheld(data.get("settings"), current).items() if k in errors})
         if errors:
-            return jsonify(error="Einige Eingaben stimmen noch nicht.", fields=errors), 422
+            return refuse(422, "invalid_input", errors)
         mc.write_json(str(SETTINGS), settings)
     return jsonify(settings=mc.mask(settings), rev=mc.revision(settings))
 
 
 @app.post("/api/settings/import")
 def import_settings():
-    """Liest eine Sicherung oder run.py, ohne sie zu speichern."""
+    """Reads a backup or run.py without saving it."""
     text = body().get("text")
     if not isinstance(text, str):
         abort(400)
     current = current_settings()
     try:
         settings, notes = import_config.read(text, current)
-    except ValueError as error:
-        return jsonify(error=str(error)), 422
+    except Problem as error:
+        return refuse(422, error.message)
     shown = mc.mask(settings)
-    for section, key in mc.SECRETS:  # neue Zugangsdaten aus der Datei müssen mitgespeichert werden
+    for section, key in mc.SECRETS:  # new credentials from the file have to be saved as well
         if settings["notifications"][section][key] != current["notifications"][section][key]:
             shown["notifications"][section][key] = settings["notifications"][section][key]
-    return jsonify(settings=shown, notes=notes)
+    lang = language()
+    return jsonify(settings=shown, notes=[say(n, lang) for n in notes])
 
 
 @app.post("/api/notify/<name>/test")
@@ -350,9 +384,9 @@ def notify_test(name):
     errors.update({k: v for k, v in mc.withheld(raw, current).items() if k in errors})
     fields = {k: v for k, v in errors.items() if k.startswith(f"notifications.{name}.")}
     if fields:
-        return jsonify(error="Einige Eingaben fehlen noch.", fields=fields), 422
-    problem = notify.send_test(name, settings["notifications"][name])
-    return (jsonify(error=problem), 502) if problem else jsonify(ok=True)
+        return refuse(422, "missing_input", fields)
+    problem = notify.send_test(name, settings["notifications"][name], language())
+    return refuse(502, problem) if problem else jsonify(ok=True)
 
 
 @app.post("/api/miner/<action>")
@@ -385,36 +419,70 @@ def history(name):
     return jsonify(timeline.build(data, (time.time() - days * 86400) * 1000))
 
 
+NO_HUNT = {"state": "searching", "channel": None, "minutes": None, "until": None}
+
+
 @app.get("/api/drops")
 def drops():
     data, now = mc.read_json(DROPS, {}) or {}, time.time()
+    settings, status = current_settings(), mc.read_json(STATE, {}) or {}
+    wish = settings["hunt"]
+    # The hunter only gets a slot through the rule DROPS, and only if drops are collected at all
+    enabled = wish["enabled"] and settings["defaults"]["claim_drops"] and "DROPS" in settings["priority"]
+    running = status.get("status") == "running" and now - status.get("heartbeat", 0) <= 30
 
-    def current(key):  # steht der Miner länger, ist inzwischen manches abgelaufen
+    def current(key):  # some of it has expired if the miner has been off for a while
         return [r for r in data.get(key, []) if not r.get("ends_at") or r["ends_at"] > now]
 
-    return jsonify(updated=data.get("updated"), active=current("active"), available=current("available"),
-                   earned=data.get("earned", [])[:60])
+    def hunt(entry):
+        """What the hunter does. A changed setting shows at once, not only after the miner has seen it."""
+        state = {**NO_HUNT, **(entry.get("hunt") or {})}
+        if entry.get("id") in wish["skip"]:
+            return {**NO_HUNT, "state": "skipped"}
+        if not enabled:
+            return {**NO_HUNT, "state": "off"}
+        if state["state"] in ("skipped", "off"):
+            return {**NO_HUNT}
+        return state if running or state["state"] != "watching" else {**state, "state": "waiting"}
+
+    available = [{"id": None, "kind": "reward", "categories": [], **r, "hunt": hunt(r)} for r in current("available")]
+    earned = [{**r, "kind": "reward" if r.get("kind") == "belohnung" else r.get("kind")} for r in data.get("earned", [])]
+    known = {g["name"].casefold(): g for g in data.get("games", [])}
+    games = [known.get(g.casefold()) or {"name": g, "state": "unknown"} for g in wish["games"]]
+    return jsonify(updated=data.get("updated"), active=current("active"), available=available, earned=earned[:60],
+                   games=[{**g, "name": name} for g, name in zip(games, wish["games"])])
 
 
-# --- Bilder ---------------------------------------------------------------
-# Lädt nur der Miner herunter (bilder.py), hier werden sie ausgeliefert.
+# --- Images -----------------------------------------------------------------
+# Only the miner downloads them (images.py), here they are served.
 IMAGE_HASH = re.compile(r"[0-9a-f]{32}")
-_faces = {"mtime": None, "names": frozenset()}
+FOREVER = "public, max-age=31536000, immutable"
+_faces = {"folder": None, "files": {}}
+
+
+def fingerprint(data):
+    return hashlib.sha256(data).hexdigest()[:10]
 
 
 def avatars():
-    """Namen aller Kanäle mit Bild. Der Ordner wird nur nach Änderungen neu gelesen."""
+    """Channel -> short hash of its picture. The folder is only read again after a change."""
     try:
-        mtime = AVATARS.stat().st_mtime_ns
-        if mtime != _faces["mtime"]:
-            _faces.update(names=frozenset(n for n in os.listdir(AVATARS) if mc.NAME.fullmatch(n)),
-                          mtime=mtime)
+        changed = AVATARS.stat().st_mtime_ns
+        if changed != _faces["folder"]:
+            files = {}
+            for entry in os.scandir(AVATARS):
+                if mc.NAME.fullmatch(entry.name):
+                    stamp, old = entry.stat().st_mtime_ns, _faces["files"].get(entry.name)
+                    files[entry.name] = old if old and old[0] == stamp else (
+                        stamp, fingerprint((AVATARS / entry.name).read_bytes()))
+            _faces.update(files=files, folder=changed)
     except OSError:
-        return frozenset()
-    return _faces["names"]
+        return {}
+    return {name: mark for name, (_, mark) in _faces["files"].items()}
 
 
-def image(path):
+def image(path, forever):
+    """forever(data) says whether the address changes together with the picture."""
     try:
         data = path.read_bytes()
     except OSError:
@@ -423,7 +491,7 @@ def image(path):
     if kind is None:
         abort(404)
     response = Response(data, mimetype=kind)
-    response.headers["Cache-Control"] = "private, max-age=86400"
+    response.headers["Cache-Control"] = FOREVER if forever(data) else "no-cache"
     response.add_etag()
     return response.make_conditional(request)
 
@@ -432,17 +500,17 @@ def image(path):
 def avatar(name):
     if not mc.NAME.fullmatch(name):
         abort(404)
-    return image(AVATARS / name.lower())
+    return image(AVATARS / name.lower(), lambda data: request.args.get("v") == fingerprint(data))
 
 
 @app.get("/dropimg/<name>")
 def drop_image(name):
     if not IMAGE_HASH.fullmatch(name):
         abort(404)
-    return image(DROP_IMAGES / name)
+    return image(DROP_IMAGES / name, lambda data: True)  # the name is the hash of Twitch's address
 
 
-# --- Punkte und Wetten ----------------------------------------------------
+# --- Points and bets --------------------------------------------------------
 log = EventLog(EVENTS)
 ledger = Ledger(CONFIG / "points")
 bets = BetBook(CONFIG / "points" / "bets.json")
@@ -451,23 +519,23 @@ PERIODS = {"today": 1, "7": 7, "30": 30, "all": None}
 
 def book_points():
     zone = current_settings()["logger"]["time_zone"]
-    # Reihenfolge wichtig: Der Miner schreibt den Endstand, bevor der neue Lauf erscheint
+    # The order matters: the miner writes the final reading before the new run shows up
     state = mc.read_json(STATE, {}) or {}
     ledger.finish(mc.read_json(SESSIONS, []) or [], zone, state.get("started"))
     ledger.update(state, zone)
 
 
 def keep_books():
-    """Führt Punkte-Tagebuch und Wettbuch. Hakt das eine, läuft das andere weiter."""
+    """Keeps the points ledger and the bet book. If one gets stuck, the other goes on."""
     problems = {}
     while True:
-        for name, task in (("Punkte-Tagebuch", book_points), ("Wettbuch", lambda: bets.update(log))):
+        for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log))):
             try:
                 task()
                 problem = None
             except Exception as error:
                 problem = f"{type(error).__name__}: {error}"
-            if problem and problem != problems.get(name):  # denselben Fehler nur einmal melden
+            if problem and problem != problems.get(name):  # report the same error only once
                 print(f"{name}: {problem}", file=sys.stderr, flush=True)
             problems[name] = problem
         time.sleep(5)
@@ -478,11 +546,11 @@ def points(period):
     if period == "start":
         state = mc.read_json(STATE, {}) or {}
         rows = {s["name"]: t for s in state.get("streamers", []) if (t := totals(s))}
-        return jsonify(rows=rows, since=None)
+        return jsonify(rows=rows, since=None, guests=[])
     if period not in PERIODS:
         abort(404)
     rows, since = ledger.rows(PERIODS[period])
-    return jsonify(rows=rows, since=since)
+    return jsonify(rows=rows, since=since, guests=[n for n in ledger.now["guests"] if n in rows])
 
 
 @app.get("/api/daily")
@@ -497,7 +565,7 @@ def bet_book():
     return jsonify(**bets.summary(), net=net)
 
 
-# --- HTTPS-Server ---------------------------------------------------------
+# --- HTTPS server -----------------------------------------------------------
 def certificate():
     folder = CONFIG / "tls"
     folder.mkdir(mode=0o700, exist_ok=True)
@@ -516,9 +584,9 @@ def certificate():
 
 
 class Server(ThreadedWSGIServer):
-    """TLS-Handshake im Thread der Verbindung statt im Hauptthread.
+    """TLS handshake in the thread of the connection instead of the main thread.
 
-    Sonst könnte ein einzelner Scanner, der die Verbindung offen hält, alle blockieren.
+    Otherwise a single scanner that keeps its connection open could block everyone.
     """
 
     daemon_threads = True
@@ -528,13 +596,13 @@ class Server(ThreadedWSGIServer):
         conn.settimeout(20)
         try:
             first = conn.recv(1, socket.MSG_PEEK)
-            if first != b"\x16":  # kein TLS: Browser hat http:// aufgerufen
+            if first != b"\x16":  # no TLS: the browser asked for http://
                 if first:
                     self.redirect(conn)
                 return
             with self.tls.wrap_socket(conn, server_side=True) as secure:
                 super().finish_request(secure, address)
-        except OSError:  # auch ssl.SSLError und Zeitüberschreitung
+        except OSError:  # ssl.SSLError and timeouts as well
             pass
 
     @staticmethod
@@ -551,9 +619,9 @@ def serve(host="0.0.0.0", port=PORT):
     server = Server(host, port, app)
     server.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.tls.load_cert_chain(*certificate())
-    server.ssl_context = server.tls  # Flask erkennt daran https
-    print(f"Weboberfläche läuft auf https://{host}:{port}", flush=True)
-    threading.Thread(target=keep_books, name="Tagebuch", daemon=True).start()
+    server.ssl_context = server.tls  # tells Flask that this is https
+    print(f"Panel running at https://{host}:{port}", flush=True)
+    threading.Thread(target=keep_books, name="Books", daemon=True).start()
     server.serve_forever()
 
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Von https://github.com/bobrik322/Twitch-Channel-Points-Miner-v2 (Commit d1d06bd, GPL-3.0).
-# Geändert im Dezember 2026: angepasst an Version 2.0.7 des Miners, Import der Bibliothek erst bei
-# Bedarf, Kanäle mit verweigerter Wiedergabe setzen eine Weile aus (blocked).
+# From https://github.com/bobrik322/Twitch-Channel-Points-Miner-v2 (commit d1d06bd, GPL-3.0).
+# Changed in December 2026: adapted to version 2.0.7 of the miner, the library is only imported when
+# needed, channels whose playback is refused sit out for a while (blocked).
 """
 Simulated HLS playback of the watched streams.
 
@@ -49,19 +49,19 @@ SEEN_SEGMENTS_LIMIT = 256
 MAX_SEGMENTS_PER_POLL = 30
 PLAYLIST_TIMEOUT = (5, 15)
 SEGMENT_TIMEOUT = (5, 10)
-# Verweigert Twitch die Wiedergabe (nur für Abonnenten, Ländersperre), bekommt nach BLOCK_AFTER
-# Sekunden für BLOCK_FOR Sekunden ein anderer Kanal den Platz.
+# If Twitch refuses the playback (subscribers only, region lock), another channel gets the slot
+# after BLOCK_AFTER seconds, for BLOCK_FOR seconds.
 BLOCK_AFTER = 5 * 60
 BLOCK_FOR = 15 * 60
-# Nach einer so langen Pause zwischen zwei Versuchen beginnt BLOCK_AFTER von vorn.
+# After a break this long between two attempts, BLOCK_AFTER starts over.
 BLOCK_GAP = 2 * 60
 
-_trouble = {}  # Kanal -> {stream, since, last, until}
+_trouble = {}  # channel -> {stream, since, last, until}
 _trouble_lock = threading.Lock()
 
 
 def blocked(streamer):
-    """Setzt dieser Kanal gerade aus? Ein neuer Stream bekommt sofort wieder eine Chance."""
+    """Is this channel sitting out? A new stream gets another chance right away."""
     with _trouble_lock:
         entry = _trouble.get(streamer.username)
         return bool(entry and entry["until"] > time.time()
@@ -136,7 +136,7 @@ class StreamState(object):
         self.last_requested = time.time()
         self.last_success = 0
         self.failures = 0
-        self.refused = False  # Twitch hat geantwortet, aber abgelehnt
+        self.refused = False  # Twitch answered, but refused
         self.stalled = False
         self.segments_requested = 0
         self.lock = threading.Lock()
@@ -151,7 +151,7 @@ class HLSPlayback(object):
         self.states = {}
         self.lock = threading.Lock()
         self.thread = None
-        self.last_success = 0  # irgendein Kanal, zeigt, dass die Verbindung steht
+        self.last_success = 0  # of any channel, shows that the connection is fine
         self.session = requests.Session()
 
     # === Public API === #
@@ -180,7 +180,7 @@ class HLSPlayback(object):
 
     # === Internals === #
     def __note(self, streamer, state):
-        """Merkt sich, seit wann die Wiedergabe scheitert, und lässt den Kanal irgendwann aussetzen."""
+        """Remembers since when the playback has been failing, and lets the channel sit out at some point."""
         now, name = time.time(), streamer.username
         with _trouble_lock:
             if state.failures == 0:
@@ -191,13 +191,13 @@ class HLSPlayback(object):
                     or entry["until"] or now - entry["last"] > BLOCK_GAP):
                 entry = _trouble[name] = {"stream": streamer.stream.broadcast_id, "since": now, "last": now, "until": 0}
             entry["last"] = now
-            # Fällt nur die eigene Verbindung aus, ist kein Kanal schuld: Dann behalten alle ihren Platz
+            # If our own connection is down, no channel is to blame: then all of them keep their slot
             if now - entry["since"] < BLOCK_AFTER or not (state.refused or now - self.last_success < 60):
                 return
             entry["until"] = now + BLOCK_FOR
         logger.warning(
-            f"{name}: Twitch gibt den Stream nicht heraus (vielleicht nur für Abonnenten oder in deinem Land "
-            f"gesperrt). Der Kanal setzt {BLOCK_FOR // 60} Minuten aus")
+            f"{name}: Twitch does not hand out the stream (maybe subscribers only or blocked in your country). "
+            f"The channel sits out for {BLOCK_FOR // 60} minutes")
 
     def __state(self, streamer):
         with self.lock:
@@ -252,7 +252,7 @@ class HLSPlayback(object):
 
     def __resolve(self, state):
         """Resolves the signed URL of the lowest quality media playlist."""
-        # Erst hier laden: Twitch.py importiert dieses Modul, oben wäre es ein Ringimport
+        # Only load this here: Twitch.py imports this module, at the top it would be a circular import
         from TwitchChannelPointsMiner.constants import GQLOperations
 
         state.next_resolve = time.time() + RESOLVE_RETRY

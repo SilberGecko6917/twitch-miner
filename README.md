@@ -1,117 +1,125 @@
 # Twitch Miner
 
-Sammelt automatisch Kanalpunkte, Watch-Streaks und Drops auf Twitch, auch wenn du nicht am Rechner bist. Eingestellt wird alles im Browser, am PC oder am Handy.
+[Deutsche Anleitung](README.de.md)
 
-![Übersicht am PC](docs/bilder/uebersicht-pc.png)
+Collects channel points, watch streaks and drops on Twitch, even when you are not at your computer. Everything is set up in the browser, on a computer or a phone, in English or German.
+
+![Overview on a computer](docs/images/overview-desktop.png)
 
 <p>
-  <img src="docs/bilder/uebersicht-handy.png" alt="Übersicht am Handy" width="260">
-  <img src="docs/bilder/kanaele-handy.png" alt="Favoriten am Handy, helle Ansicht" width="260">
+  <img src="docs/images/overview-phone.png" alt="Overview on a phone" width="260">
+  <img src="docs/images/channels-phone.png" alt="Favorites on a phone, light theme" width="260">
 </p>
 
-![Drops, helle Ansicht](docs/bilder/drops-pc.png)
+![Drops, light theme](docs/images/drops-desktop.png)
 
-Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, die du selbst wählst.
+The pictures show made-up data. All colors come from one color that you choose.
 
-- Zeigt, welche zwei Kanäle gerade geschaut werden und warum
-- Punkte je Kanal mit Herkunft: Zuschauen, Bonus, Streak, Raid, Wetten
-- Drops: was gerade läuft, was es noch zu holen gibt und was du schon hast
-- Regeln für Vorrang, Drops, Raids und Wetten, auch einzeln je Kanal
-- Neue Kanäle, denen du folgst, kommen ohne Neustart dazu
-- Meldungen über Telegram, Discord, Pushover, Gotify, Matrix oder Webhook
+- Shows which two channels are being watched right now and why
+- Points per channel and where they came from: watching, bonus, streak, raid, bets
+- Watch streaks at a glance, with a warning before one is lost
+- Drops: what is running, what you can still get and what you already have
+- Finds channels for rewards by itself, even ones you do not follow
+- Rules for priority, drops, raids and bets, also per channel
+- New channels you follow are added without a restart
+- Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook
 
-> **Bevor du anfängst:** Solche Automatik kann gegen die Regeln von Twitch verstoßen. Im schlimmsten Fall sperrt Twitch dein Konto. Du benutzt das auf eigenes Risiko.
+> **Before you start:** Automation like this can break Twitch's rules. In the worst case Twitch bans your account. You use it at your own risk.
 
-## Was du brauchst
+## What you need
 
-- Einen Rechner, der immer läuft: Server, NAS, Mini-PC oder Raspberry Pi mit 64-Bit-System. 512 MB freier Arbeitsspeicher und 2 GB Speicherplatz reichen.
-- [Docker](https://docs.docker.com/engine/install/) mit Docker Compose. Unter Windows und auf dem Mac ist beides in [Docker Desktop](https://docs.docker.com/get-started/get-docker/) enthalten. Windows braucht zusätzlich Ubuntu über [WSL](https://learn.microsoft.com/de-de/windows/wsl/install).
-- [Git](https://git-scm.com/downloads) und die [GitHub-CLI](https://cli.github.com/) `gh`. Bitte nicht als ZIP herunterladen, darin fehlt der eigentliche Miner.
-- Ein Twitch-Konto.
+- A computer that is always on: server, NAS, mini PC or Raspberry Pi with a 64-bit system. 512 MB of free memory and 2 GB of disk space are enough.
+- [Docker](https://docs.docker.com/engine/install/) with Docker Compose. On Windows and Mac both are part of [Docker Desktop](https://docs.docker.com/get-started/get-docker/). Windows also needs Ubuntu through [WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
+- [Git](https://git-scm.com/downloads) and the [GitHub CLI](https://cli.github.com/) `gh`. Please do not download the ZIP, the actual miner is missing in it.
+- A Twitch account.
 
-Unter Linux muss `docker ps` ohne `sudo` funktionieren. Falls nicht: `sudo usermod -aG docker $USER`, dann ab- und wieder anmelden.
+On Linux `docker ps` has to work without `sudo`. If it does not: `sudo usermod -aG docker $USER`, then log out and in again.
 
-## Einrichten
+## Setup
 
-Dauert etwa zehn Minuten. Alle Befehle gehören in ein Terminal auf dem Rechner, auf dem der Miner laufen soll. Unter Windows ist das ein Ubuntu-Fenster, nicht die Eingabeaufforderung.
+Takes about ten minutes. All commands go into a terminal on the computer that will run the miner. On Windows that is an Ubuntu window, not the command prompt.
 
-1. **Zugang holen.** Das Repo ist privat. Lass dich vom Besitzer einladen und nimm die Einladung an, sie kommt per E-Mail und steht auch unter [Einladungen](https://github.com/silbergecko6917/twitch-miner/invitations). Dann das Terminal bei GitHub anmelden und den Fragen folgen (GitHub.com, HTTPS, Git-Anmeldung mit „Yes“, Browser):
+1. **Get access.** The repository is private. Ask the owner for an invitation and accept it; it comes by e-mail and is also listed under [invitations](https://github.com/silbergecko6917/twitch-miner/invitations). Then sign the terminal in to GitHub and follow the questions (GitHub.com, HTTPS, "Yes" for Git, browser):
 
    ```
    gh auth login
    ```
 
-2. **Herunterladen.** Der Zusatz `--recurse-submodules` holt den eigentlichen Miner gleich mit:
+2. **Download.** `--recurse-submodules` fetches the actual miner as well:
 
    ```
    git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
    cd twitch-miner
    ```
 
-   Zusatz vergessen? Dann im Ordner `git submodule update --init` ausführen.
+   Forgot it? Run `git submodule update --init` in the folder.
 
-3. **Starten.** Beim ersten Mal wird das Image gebaut, das dauert ein paar Minuten:
+3. **Start.** The first time the image is built, which takes a few minutes:
 
    ```
    docker compose up -d --build
    ```
 
-4. **Passwort anzeigen.** Es wird beim ersten Start zufällig erzeugt:
+4. **Show the password.** It is created at random on the first start:
 
    ```
    docker compose exec webui cat /app/config/initial_password.txt
    ```
 
-5. **Panel öffnen:** `https://localhost:8443`, von einem anderen Gerät im Heimnetz `https://` und die Adresse des Rechners mit `:8443`. Der Browser warnt vor dem Zertifikat, weil es auf deinem Rechner selbst erstellt wurde. Das kannst du bestätigen.
+5. **Open the panel:** `https://localhost:8443`, or from another device in your network `https://` and the address of the computer with `:8443`. The browser warns about the certificate because your computer made it itself. You can confirm that.
 
-6. **Twitch-Namen eintragen:** anmelden, unter **System → Konto** deinen Twitch-Benutzernamen eintragen und speichern.
+6. **Enter your Twitch name:** sign in, enter your Twitch username under **System → Account** and save. The language is under **System → Appearance**.
 
-7. **Twitch verbinden:** Oben im Panel erscheint ein Code. Gib ihn auf [twitch.tv/activate](https://www.twitch.tv/activate) ein und bestätige. Dein Twitch-Passwort braucht der Miner nie.
+7. **Connect Twitch:** a code appears at the top of the panel. Enter it on [twitch.tv/activate](https://www.twitch.tv/activate) and confirm. The miner never needs your Twitch password.
 
-Danach lädt er deine Kanäle. Bei vielen gefolgten Kanälen dauert das ein paar Minuten.
+Then it loads your channels. If you follow many, that takes a few minutes.
 
-## Was du einstellen solltest
+## What you should set up
 
-Der Miner läuft auch ohne diese Schritte. Mit ihnen bringt er mehr und verspielt nichts.
+The miner works without these steps. With them it collects more and loses nothing.
 
-**Das Wichtigste vorweg: Twitch zählt höchstens zwei Kanäle gleichzeitig.** Ein dritter brächte keine Punkte, deshalb schaut der Miner nie mehr als zwei. Es kommt also darauf an, wer diese beiden Plätze bekommt.
+**The most important thing first: Twitch counts at most two channels at a time.** A third one would bring no points, so the miner never watches more than two. What matters is who gets these two slots.
 
-1. **Lieblingskanäle eintragen** (Kanäle → Favoriten). Die Kanäle, deren Punkte du wirklich ausgibst, nach oben. Je weiter oben, desto eher bekommt ein Kanal einen Platz. Alle anderen, denen du folgst, füllen die Lücken, solange „Alle gefolgten Kanäle laden“ an ist.
+1. **Add your favorite channels** (Channels → Favorites). Put the ones whose points you really spend at the top. The higher a channel is, the sooner it gets a slot. All others you follow fill the gaps.
 
-2. **Dauersender ans Ende, nicht auf die Ignorierliste.** Kanäle, die rund um die Uhr laufen, würden weiter oben ständig einen Platz belegen. Am Ende der Liste stören sie nicht: Sie sammeln, wenn sonst niemand live ist, und bringen oft Drops, weil sie viele Spiele zeigen. Auf die Ignorierliste gehören nur Kanäle, die du nie schauen willst.
+2. **Channels that stream around the clock go to the end, not on the ignore list.** Further up they would block a slot all the time. At the end they collect when nobody else is live, and they often bring drops because they show many games.
 
-3. **Vorrang: Watch-Streaks, Drops, Reihenfolge** (Sammeln → Wer Vorrang hat). Die Regeln gelten von oben nach unten, bis beide Plätze vergeben sind.
-   - *Watch-Streaks* zuerst: Der Bonus für mehrere Streams hintereinander braucht nur ein paar Minuten je Stream und ist danach verloren.
-   - *Drops* danach: Sie laufen ab. Es zählen nur Drops, die man durch Zuschauen bekommt, und nur ein Platz geht dafür weg. Der andere bleibt für Punkte frei.
-   - *Reihenfolge* zuletzt: füllt, was übrig ist, nach deiner Liste. Ohne diese Regel bleiben Plätze leer.
+3. **Priority: watch streaks, drops, order** (Rules → Who comes first). The rules apply from top to bottom until both slots are taken.
+   - *Watch streaks* first: this bonus only needs a few minutes per stream and is lost afterwards.
+   - *Drops* next: they expire. Only drops you get by watching count, and only one slot is used for them.
+   - *Order* last: fills what is left. Without this rule slots stay empty.
 
-   Willst du vor allem Drops, setz sie an die erste Stelle.
+4. **Leave the drop hunter on** (Drops). Some rewards only exist on certain channels. The miner looks for one that takes part and watches it as a guest: no chat, no bets, only the slot for drops, and never before a pending streak. Skip rewards you do not want.
 
-4. **Wetten ausschalten oder klein halten** (Wetten). Ehrlich: Du spielst gegen die anderen Zuschauer und **kannst damit Punkte verlieren, auch auf Dauer**. Kein Filter ändert das sicher. Am besten „Automatisch wetten“ ausschalten. Wenn du es trotzdem willst:
+5. **Turn bets off or keep them small** (Bets). Honestly: you play against the other viewers and **can lose points, also in the long run**. No filter changes that for sure. New installations start with bets off. If you want them anyway:
 
-   | Einstellung | Vorschlag | Warum |
+   | Setting | Suggestion | Why |
    | --- | --- | --- |
-   | Einsatz | 1 bis 2 % | Eine Pechsträhne kostet dann nicht das halbe Guthaben |
-   | Höchster Einsatz | 1.000 bis 5.000 Punkte | Sonst werden die Einsätze mit dem Guthaben immer größer |
-   | Mindestguthaben | so viel, wie du behalten willst | Darunter wird nicht gewettet |
-   | Filter | „Quote der Wahl“ mindestens 1,5 | Bei klaren Favoriten riskierst du viel für wenig Gewinn |
+   | Share per bet | 1 to 2 % | A losing streak does not cost half of your points |
+   | Highest stake | 1,000 to 5,000 points | Otherwise stakes keep growing with your balance |
+   | Minimum balance | as much as you want to keep | No bets below it |
+   | Filter | "Odds of the choice" at least 1.5 | With clear favorites you risk a lot for little |
 
-   Schalte es lieber nur bei einzelnen Kanälen ein (Kanäle → Favoriten → Kanal). Nach einigen Wochen zeigt die Bilanz unter Wetten, ob es sich lohnt. Steht dort ein Minus, schalte es aus.
+   Better turn them on for single channels only (Channels → Favorites → channel). After a few weeks the results on the Bets page show whether it pays off.
 
-5. **Meldungen aufs Handy** (Meldungen). Sinnvoll sind „Drop oder Belohnung“ und, falls du wettest, „Wette gewonnen“ und „Wette verloren“. Punkte und „Kanal geht live“ lieber auslassen, das werden schnell hunderte Nachrichten am Tag. Mit „Test senden“ siehst du sofort, ob es klappt.
+6. **Alerts on your phone** (Alerts). Drops and rewards are useful, and won and lost bets if you bet. Leave out points and "channel goes live", that quickly becomes hundreds of messages a day.
 
-6. **Passwortschutz anlassen** (System → Konto). Wer das Panel öffnen kann, kann deine Punkte verwetten und Einstellungen ändern. Ändere das zufällige Passwort in eines, das du dir merken kannst.
+7. **Keep the password** (System → Account). Whoever can open the panel can bet your points and change settings.
 
-7. **Farbe wählen** (System → Aussehen). Aus einer Farbe entsteht das ganze Design. Hell und dunkel richten sich nach deinem Gerät.
+8. **Choose a color** (System → Appearance). The whole design comes from one color, even the little miner.
 
-## Von unterwegs zugreifen
+## Rewards with a code
 
-Gib den Port 8443 nicht im Router frei. Einfacher und sicherer ist [Tailscale](https://tailscale.com/download), ein privates Netz zwischen deinen Geräten, für den Eigenbedarf kostenlos:
+Some rewards, such as emotes for a game, are not delivered by themselves. The miner does the watching, the panel then lists them as "done, pick up the code". Open the inventory on Twitch, click the button on the reward and enter the code on the page of the game. Codes can run out.
 
-1. Tailscale auf dem Rechner mit dem Miner und auf dem Handy installieren, beide mit demselben Konto anmelden.
-2. Am Handy `https://` und die Tailscale-Adresse des Rechners (beginnt mit `100.`) mit `:8443` öffnen. `tailscale ip -4` zeigt sie an.
+## Access from outside
 
-**Der Miner läuft auf einem gemieteten Server?** Dann ist der Port sonst für das ganze Internet offen, denn Docker umgeht einfache Firewalls wie `ufw`. So ist das Panel nur noch über Tailscale erreichbar, und die Zertifikatswarnung verschwindet auch:
+Do not open port 8443 in your router. [Tailscale](https://tailscale.com/download), a private network between your devices, is easier and safer, and free for personal use:
+
+1. Install Tailscale on the computer with the miner and on your phone, and sign in with the same account.
+2. On the phone open `https://` and the Tailscale address of the computer (starts with `100.`) with `:8443`. `tailscale ip -4` shows it.
+
+**Does the miner run on a rented server?** Then the port is open to the whole internet, because Docker bypasses simple firewalls such as `ufw`. This makes the panel reachable through Tailscale only and also removes the certificate warning:
 
 ```
 echo "PANEL_PORT=127.0.0.1:8443" >> .env
@@ -119,91 +127,90 @@ docker compose up -d
 sudo tailscale serve --bg https+insecure://localhost:8443
 ```
 
-Der letzte Befehl zeigt die neue Adresse an. Beim ersten Mal verlinkt er eine Seite, auf der du HTTPS für dein Tailscale-Netz erlaubst.
+The last command shows the new address.
 
-## Umziehen von einer alten Installation
+## Moving an existing installation
 
-Klappt mit dem [twitch-miner-dashboard](https://github.com/x10Lukas/twitch-miner-dashboard) und mit dem ursprünglichen Miner.
+Works with this project on another machine and with the older [twitch-miner-dashboard](https://github.com/x10Lukas/twitch-miner-dashboard).
 
-1. Dieses Projekt herunterladen (Schritte 1 und 2 oben), aber noch nicht starten. Mit `docker compose build` schon mal bauen, dann steht der Miner nur kurz.
-2. Im **alten** Ordner: `docker compose down`. Deine Daten bleiben dabei erhalten.
-3. Im **neuen** Ordner die Daten übernehmen. Gehören die alten Dateien root, davor `sudo` schreiben:
+1. Download this project (steps 1 and 2 above), but do not start it. Build it with `docker compose build`, then the miner only pauses briefly.
+2. In the **old** folder: `docker compose down`. Your data stays.
+3. In the **new** folder, take over the data. If the old files belong to root, put `sudo` in front:
 
    ```
-   ./umzug.sh /pfad/zur/alten/installation
+   ./migrate.sh /path/to/the/old/folder
+   ./migrate.sh backup.tar.gz            # or a backup from another machine
    ```
 
-4. Im neuen Ordner: `docker compose up -d`
+4. In the new folder: `docker compose up -d`
 
-Das Skript kopiert Einstellungen, Twitch-Anmeldung und Verläufe. Der alte Ordner bleibt unverändert, zurück geht es also jederzeit: im neuen Ordner `docker compose down`, im alten `docker compose up -d`. Lass nie beide gleichzeitig laufen.
+The script only copies, the old folder stays as it is. Going back works any time: `docker compose down` in the new folder, `docker compose up -d` in the old one. Never let both run at once.
 
-Beim ursprünglichen Miner stehen die Einstellungen in der `run.py`. Die liest du danach im Panel ein: **System → Sicherung → Datei wählen**.
+The settings of the original miner are in its `run.py`. Read it in the panel under **System → Backup**.
 
-## Aktualisieren
+## Updating
 
 ```
 ./update.sh
 ```
 
-Holt die neue Version, baut sie und startet neu. Schlägt etwas fehl, läuft die alte weiter. Eigene Einstellungen, Punkte und die Laufzeit bleiben erhalten.
+Gets the new version, builds it and restarts. If something fails, the old one keeps running. Settings, points and uptime are kept.
 
-## Sichern
+## Backup
 
-Alles Wichtige liegt in drei Ordnern:
+Everything important is in three folders:
 
 ```
-sudo tar czf ~/twitch-miner-sicherung.tar.gz config cookies analytics
+sudo tar czf ~/twitch-miner-backup.tar.gz config cookies analytics
 ```
 
-Zurückspielen: `docker compose down`, das Archiv mit `sudo tar xzf ~/twitch-miner-sicherung.tar.gz` im Projektordner auspacken, `docker compose up -d`.
+**They contain credentials.** Do not share or upload `config`, `cookies`, `logs` or a backup of them. To share your setup, use the template under **System → Backup**; account, passwords and alerts are left out.
 
-**Darin stecken Zugangsdaten.** Die Ordner `config`, `cookies`, `logs` und jede Sicherung davon nicht weitergeben und nicht hochladen. Zum Teilen gibt es im Panel **System → Sicherung → Vorlage**, darin fehlen Konto, Passwörter und Meldungen.
+## Troubleshooting
 
-## Fehlersuche
-
-Zuerst nachsehen, was los ist:
+First see what is going on:
 
 ```
 docker compose ps
 docker compose logs --tail 50
 ```
 
-| Problem | Ursache | Lösung |
+| Problem | Cause | Solution |
 | --- | --- | --- |
-| Bau bricht ab: „Der Ordner upstream ist leer“ | Submodul fehlt | `git submodule update --init`, dann noch mal starten |
-| `git clone` meldet „Repository not found“ | Kein Zugang oder nicht angemeldet | Einladung annehmen, `gh auth login` wiederholen |
-| „permission denied“ bei `docker` | Dein Benutzer darf Docker nicht benutzen | Siehe [Was du brauchst](#was-du-brauchst) |
-| „container name … is already in use“ | Eine alte Installation ist noch da | Im alten Ordner `docker compose down` |
-| „port is already allocated“ bei 8443 | Ein anderes Programm nutzt den Port | `PANEL_PORT=9443` in die Datei `.env` schreiben, `docker compose up -d`, Panel mit `:9443` öffnen |
-| Dasselbe bei 5000, vor allem am Mac (AirPlay) | Port des alten Dashboards ist belegt | `ALTES_DASHBOARD_PORT=5001` in `.env` |
-| Seite lädt nicht | Mit `http://` geöffnet, falscher Port oder Firewall | `https://` und `:8443` prüfen, auf dem Rechner selbst mit `localhost` testen |
-| Passwort vergessen | Kommt vor | `docker compose exec webui rm /app/config/web_auth.json`, dann `docker compose restart webui` und das neue anzeigen wie beim Einrichten |
-| Er sammelt nichts, im Panel steht „Fast fertig“ | Der Twitch-Name fehlt noch | Unter System → Konto eintragen und speichern |
-| Der Code ist abgelaufen | Er gilt 30 Minuten | Im Hinweis oben auf „Neuen Code holen“ klicken |
-| Drops zählen nicht | Drop-Konto nicht verknüpft, oder der Drop verlangt ein Abo | Auf [twitch.tv/drops](https://www.twitch.tv/drops/campaigns) nachsehen, ob das Spielkonto verbunden ist |
-| Belohnung geschafft, aber nicht im Spiel | Belohnungen mit Code verschickt Twitch nicht von selbst | Auf der Seite Drops das Inventar auf Twitch öffnen, dort auf „Erhalten“ klicken und den Code auf der Einlöseseite eingeben |
-| Keine Punkte, obwohl Kanäle live sind | Zwei andere Kanäle haben Vorrang, oder du schaust selbst schon zwei | Übersicht: Dort steht, wer die zwei Plätze hat und warum |
-| „Benutzer … darf nicht in … schreiben“ | Der Ordner liegt auf einem Laufwerk mit eigenen Rechten, z. B. einer Netzfreigabe | Nummer des Besitzers mit `id -u` herausfinden und als `PUID=…` in `.env` schreiben |
+| Build stops because the folder upstream is empty | Submodule is missing | `git submodule update --init`, then start again |
+| `git clone` says "Repository not found" | No access or not signed in | Accept the invitation, repeat `gh auth login` |
+| "permission denied" with `docker` | Your user may not use Docker | See [What you need](#what-you-need) |
+| "container name … is already in use" | An old installation is still there | `docker compose down` in the old folder |
+| "port is already allocated" for 8443 | Another program uses the port | Put `PANEL_PORT=9443` into the file `.env`, run `docker compose up -d`, open the panel with `:9443` |
+| The same for 5000, mostly on a Mac (AirPlay) | Port of the old dashboard is taken | `OLD_DASHBOARD_PORT=5001` in `.env` |
+| Page does not load | Opened with `http://`, wrong port or firewall | Check `https://` and `:8443`, try `localhost` on the computer itself |
+| Forgot the password | It happens | `docker compose exec webui rm /app/config/web_auth.json`, then `docker compose restart webui` and show the new one as in the setup |
+| Nothing is collected and the panel asks for a name | The Twitch name is missing | Enter it under System → Account and save |
+| The code has expired | It is valid for 30 minutes | Get a new one with the button in the banner |
+| Drops do not count | Game account not connected, or the drop needs a subscription | Check on [twitch.tv/drops](https://www.twitch.tv/drops/campaigns) whether the game account is connected |
+| Reward done but not in the game | Twitch does not send codes by itself | See [Rewards with a code](#rewards-with-a-code) |
+| No points although channels are live | Two others come first, or you are watching two yourself | The overview shows who has the slots and why |
+| The container may not write to a folder | The folder is on a drive with its own permissions, such as a network share | Find the owner's number with `id -u` and put it into `.env` as `PUID=…` |
 
-**Einstellungen für Docker** stehen in einer Datei `.env` im Projektordner, eine je Zeile. Danach `docker compose up -d`:
+Damaged files in `config/` are never overwritten, they are put aside as `….corrupt-<time>`.
 
-| Zeile | Bedeutung |
+**Settings for Docker** go into a file `.env` in the project folder, one per line. Then run `docker compose up -d`:
+
+| Line | Meaning |
 | --- | --- |
-| `PANEL_PORT=8443` | Port des Panels. Mit `127.0.0.1:8443` ist es nur auf dem Rechner selbst erreichbar |
-| `ALTES_DASHBOARD_PORT=5000` | Port des alten Dashboards, immer nur auf dem Rechner selbst erreichbar |
-| `PUID=1000` | Benutzer, dem die Dateien gehören sollen. Sonst gilt der Besitzer des Ordners `config`, bei root die 1000 |
+| `PANEL_PORT=8443` | Port of the panel. With `127.0.0.1:8443` it is only reachable on the computer itself |
+| `OLD_DASHBOARD_PORT=5000` | Port of the old dashboard, always only on the computer itself |
+| `PUID=1000` | User the files belong to. Otherwise the owner of the folder `config`, or 1000 if that is root |
 
-## Für Neugierige
+## For the curious
 
-| Ordner | Inhalt |
+| Folder | Content |
 | --- | --- |
-| `upstream/` | der [ursprüngliche Miner](https://github.com/rdavydov/Twitch-Channel-Points-Miner-v2), unverändert |
-| `patches/` | Korrekturen daran, werden beim Bau angewendet |
-| `miner/` | Erweiterungen: Drops, Streaks, Kanalliste ohne Neustart |
-| `webui/` | das Panel |
-| `tests/` | Prüfungen ohne Twitch, starten mit `bash tests/run.sh` |
-| `tools/demo.py` | das Panel mit erfundenen Daten zum Ausprobieren |
+| `upstream/` | the [original miner](https://github.com/rdavydov/Twitch-Channel-Points-Miner-v2), unchanged |
+| `patches/` | fixes for it, applied during the build |
+| `miner/` | extensions: drops, drop hunter, streaks, channel list without a restart |
+| `webui/` | the panel, see [docs/frontend.md](docs/frontend.md) and [DESIGN.md](DESIGN.md) |
+| `tests/` | tests without Twitch, run them with `bash tests/run.sh` |
+| `tools/demo.py` | the panel with made-up data to try it out |
 
-Beschädigte Dateien in `config/` werden nie überschrieben, sondern als `….defekt-<Zeit>` daneben gelegt.
-
-Lizenz: [GPL-3.0](LICENSE). Woher die Teile stammen, steht in [HERKUNFT.md](HERKUNFT.md). Kein offizielles Angebot von Twitch.
+License: [GPL-3.0](LICENSE). Where the parts come from is in [CREDITS.md](CREDITS.md). Not an official Twitch product.

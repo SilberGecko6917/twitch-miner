@@ -1,4 +1,4 @@
-# Erst alles ausschließen, damit nie Zugangsdaten ins Image kommen
+# Exclude everything first, so that credentials never get into the image
 *
 !docker
 !miner

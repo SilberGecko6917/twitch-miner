@@ -1,9 +1,16 @@
-"""Punkteverlauf eines Kanals: ausgedünnte Messwerte und Markierungen für das Diagramm."""
+"""Points history of a channel: thinned out readings and marks for the chart."""
 import re
 
 LIMIT = 600
-# Der Miner unterscheidet seine Markierungen nur über die Farbe
-MARKS = {"#45c1ff": "streak", "#ffe045": "bet", "#36b535": "win", "#ff4545": "lose"}
+QUIET_LIMIT = 40  # marks per frequent kind (bonus, watch, spent): several in a row become one
+# The miner tells its annotations apart by color only
+ANNOTATIONS = {"#45c1ff": "streak", "#ffe045": "bet", "#36b535": "win", "#ff4545": "lose"}
+# Reason of a reading -> source of the points, named as in the ledger
+SOURCES = {"Watch": "watch", "Claim": "claim", "Watch Streak": "streak", "Raid": "raid",
+           "Prediction": "bets", "Refund": "bets"}
+# Source -> kind of mark. Streaks and bets have their own annotations
+MARKS = {"watch": "watch", "claim": "bonus", "raid": "raid"}
+BET_WINDOW = 90_000  # a spending this close (ms) to a placed bet is the stake
 
 
 def _list(data, key):
@@ -13,7 +20,7 @@ def _list(data, key):
 
 
 def thin(points, limit=LIMIT):
-    """Behält ersten, letzten und je Abschnitt den kleinsten und größten Wert."""
+    """Keeps the first, the last, and the lowest and highest value of every section."""
     if len(points) <= limit:
         return points
     inner, parts, out = points[1:-1], (limit - 2) // 2, [points[0]]
@@ -24,30 +31,76 @@ def thin(points, limit=LIMIT):
     return out + [points[-1]]
 
 
+def signed(amount):
+    return f"+{amount}" if amount > 0 else str(amount)
+
+
 def _mark(row):
     label = row.get("label") if isinstance(row.get("label"), dict) else {}
-    text, kind = str(label.get("text") or ""), MARKS.get(row.get("borderColor"))
+    text, kind = str(label.get("text") or ""), ANNOTATIONS.get(row.get("borderColor"))
     if kind is None:
         return None
+    amount = None
     if kind == "streak":  # "+300 - WATCH_STREAK"
         text = text.split(" - ")[0]
-    elif kind == "bet":  # "Decision: 0 - Frage"
+        amount = int(text) if re.fullmatch(r"\+?\d+", text) else None
+    elif kind == "bet":  # "Decision: 0 - question"
         text = re.sub(r"^Decision: \S+ - ", "", text)
-    return {"x": row["x"], "text": text[:200], "kind": kind}
+    return {"x": row["x"], "text": text[:200], "kind": kind, "amount": amount, "count": 1}
+
+
+def bundle(marks, start, end):
+    """Combines frequent marks: at most QUIET_LIMIT, spread evenly over the time span."""
+    if len(marks) <= QUIET_LIMIT:
+        return marks
+    groups, width = {}, max(1, (end - start) / QUIET_LIMIT)
+    for m in marks:
+        groups.setdefault(min(QUIET_LIMIT - 1, int((m["x"] - start) / width)), []).append(m)
+    out = []
+    for group in groups.values():
+        amount = sum(m["amount"] for m in group)
+        out.append({**group[-1], "text": signed(amount), "amount": amount, "count": len(group)})
+    return out
 
 
 def build(data, since):
-    """Verlauf ab since (Millisekunden) im Format der Oberfläche."""
+    """History from since (milliseconds) on: {points: [{x, y, z, from}], marks: [{x, text, kind, amount, count}]}.
+
+    z is the miner's reason for a reading. from says where the points since the previous point in the list
+    came from (source -> amount), including the readings that were thinned out in between.
+    """
     series = sorted((p for p in _list(data, "series") if isinstance(p.get("y"), (int, float))),
                     key=lambda p: p["x"])
-    points, marks, before = [], [], None
+    notes = [r for r in _list(data, "annotations")]
+    bets = [r["x"] for r in notes if ANNOTATIONS.get(r.get("borderColor")) == "bet"]
+    points, marks, before = [], {"raid": [], "bonus": [], "watch": [], "spent": []}, None
     for p in series:
-        if p["x"] >= since:
-            points.append({"x": p["x"], "y": p["y"], "z": p.get("z")})
-            if p.get("z") == "Raid":
-                gain = p["y"] - before if before is not None else 0
-                marks.append({"x": p["x"], "text": f"+{gain}" if gain > 0 else "", "kind": "raid"})
+        change = p["y"] - before if before is not None else 0
         before = p["y"]
-    marks += [m for r in _list(data, "annotations") if r["x"] >= since and (m := _mark(r))]
-    marks.sort(key=lambda m: m["x"])
-    return {"points": thin(points), "marks": marks[-LIMIT:]}
+        if p["x"] < since:
+            continue
+        source = SOURCES.get(p.get("z"), "other")
+        if p.get("z") == "Spent":
+            if any(abs(x - p["x"]) < BET_WINDOW for x in bets):
+                source = "bets"
+            elif change < 0:
+                marks["spent"].append({"x": p["x"], "text": signed(change), "kind": "spent", "amount": change, "count": 1})
+        kind = MARKS.get(source)
+        if kind and change > 0:
+            marks[kind].append({"x": p["x"], "text": signed(change), "kind": kind, "amount": change, "count": 1})
+        points.append({"x": p["x"], "y": p["y"], "z": p.get("z"), "step": (source, change)})
+    kept = thin(points)
+    if kept:
+        for kind in ("bonus", "watch", "spent"):
+            marks[kind] = bundle(marks[kind], kept[0]["x"], kept[-1]["x"])
+    out, origin, wanted = [], {}, {id(p) for p in kept}
+    for p in points:
+        source, change = p.pop("step")
+        if out and change:
+            origin[source] = origin.get(source, 0) + change
+        if id(p) in wanted:
+            out.append({**p, "from": origin})
+            origin = {}
+    events = [m for r in notes if r["x"] >= since and (m := _mark(r))]
+    events += [m for kind in marks.values() for m in kind]
+    return {"points": out, "marks": sorted(events, key=lambda m: m["x"])[-LIMIT:]}

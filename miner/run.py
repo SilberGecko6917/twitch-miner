@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Startet den Miner mit den Einstellungen aus config/settings.json: python run.py
+"""Starts the miner with the settings from config/settings.json: python run.py
 
-Lädt dabei auch die eigenen Erweiterungen (drops_filter, streak_speicher, plaetze, kanal_sync,
-drops_stand, bilder). Sie greifen in die Bibliothek ein, ohne sie zu ändern.
+It also loads the extensions (drops_filter, streak_store, slots, channel_sync, drops_status, drop_hunter,
+images, streak_counts). They hook into the library without changing it.
 
-Alle Einstellungen werden in der Weboberfläche geändert, nicht hier. Was ohne
-Neustart geht, wird nach dem Speichern sofort übernommen (apply_live).
-Start, Stopp und Neustart kommen über config/control.json; der aktuelle
-Zustand steht in config/runtime/. Der Prozess beendet sich für einen
-Neustart selbst, Docker startet ihn dann wieder (restart: unless-stopped).
+All settings are changed in the panel, not here. Whatever works without a restart is applied right
+after saving (apply_live). Start, stop and restart come through config/control.json; the current
+state is in config/runtime/. For a restart the process ends itself, Docker then starts it again
+(restart: unless-stopped).
 """
 import json
 import logging
@@ -20,13 +19,17 @@ import threading
 import time
 from pathlib import Path
 
+import upgrade  # noqa: F401  first of all: the other modules read files on import
 import miner_config as mc
-import drops_filter  # noqa: F401  Nur Watchtime-Drops, höchstens ein Kanal mit Drop-Vorrang
-import streak_speicher  # noqa: F401  Streaks nach einem Neustart nicht noch mal jagen
-import bilder
-import drops_stand
-import kanal_sync
-import plaetze
+from messages import Message
+import channel_sync
+import drop_hunter
+import drops_filter  # only watch-time drops, one channel with priority at most
+import drops_status
+import images
+import slots
+import streak_counts
+import streak_store  # noqa: F401  do not chase streaks again after a restart
 from TwitchChannelPointsMiner import TwitchChannelPointsMiner
 from TwitchChannelPointsMiner.classes.Chat import ChatPresence, ThreadChat
 from TwitchChannelPointsMiner.classes.Discord import Discord
@@ -52,15 +55,15 @@ STATE, EVENTS_FILE = RUNTIME / "state.json", RUNTIME / "events.jsonl"
 SESSIONS = RUNTIME / "sessions.json"
 RUNTIME.mkdir(parents=True, exist_ok=True)
 
-STOP_TIMEOUT = 60  # Sekunden, bis ein hängendes Beenden abgebrochen wird
-ACTIVE = ("starting", "loading", "running")  # zählt als Laufzeit
-UPTIME_GAP = 15 * 60  # eine längere Pause setzt die Laufzeit zurück
+STOP_TIMEOUT = 60  # seconds until a shutdown that hangs is cut short
+ACTIVE = ("starting", "loading", "running")  # counts as uptime
+UPTIME_GAP = 15 * 60  # a longer break resets the uptime
 KEEP_SESSIONS = 10
-CRASH_PAUSE = 15  # Sekunden vor dem Neustart nach einem Absturz
-LOGIN_PAUSE = 300  # ... und wenn Twitch die Anmeldung ablehnt: Da hilft nur ein Mensch
+CRASH_PAUSE = 15  # seconds before the restart after a crash
+LOGIN_PAUSE = 300  # ... and if Twitch rejects the login: only a human can help then
 
-# --- Geheimnisse aus allen Logs entfernen --------------------------------
-# Der Miner schreibt auf DEBUG das Twitch-Token und urllib3 die Webhook-URLs mit.
+# --- Remove secrets from all logs ----------------------------------------
+# On DEBUG the miner writes the Twitch token, and urllib3 the webhook addresses.
 REDACT = [
     (re.compile(r'("auth_token"\s*:\s*")[^"]+'), r"\1***"),
     (re.compile(r"((?:access_token|token)=)[^&\s\"']+"), r"\1***"),
@@ -89,60 +92,59 @@ logging.setLogRecordFactory(_redacting_factory)
 
 
 def archive(old):
-    """Hebt den letzten Stand des vorigen Laufs auf, bevor der neue ihn überschreibt.
+    """Keeps the last state of the previous run before the new one overwrites it.
 
-    Das Panel sieht nur alle paar Sekunden nach. Ginge der Neustart schneller, fehlten dem
-    Punkte-Tagebuch sonst die letzten Punkte (siehe ledger.finish).
+    The panel only looks every few seconds. If the restart is quicker, the points ledger would
+    miss the last points otherwise (see ledger.finish).
     """
     if not old.get("started") or not old.get("streamers"):
         return
     sessions = [s for s in mc.read_json(str(SESSIONS), []) or [] if s["started"] != old["started"]]
-    sessions.append({"started": old["started"], "streamers": [
+    sessions.append({"started": old["started"], **{part: [
         {"name": s["name"], "gained": s["gained"], "history": s["history"]}
-        for s in old["streamers"] if s["history"] or s["gained"]]})
+        for s in old.get(part, []) if s["history"] or s["gained"]] for part in ("streamers", "guests")}})
     mc.write_json(str(SESSIONS), sessions[-KEEP_SESSIONS:])
 
 
 def last_seen(old):
-    """Die Kanäle mit ihrem letzten Punktestand, bis neu geladen ist, etwa im gestoppten Zustand."""
+    """The channels with their last balance, until they are loaded again, for example while stopped."""
     return [{"name": s["name"], "online": False, "points": s["points"], "gained": 0, "title": None, "game": None,
-             "viewers": None, "history": {}, "watching": False} for s in old.get("streamers", [])]
+             "viewers": None, "history": {}, "watching": False, "streak": streak_counts.get(s["name"])} for s in old.get("streamers", [])]
 
 
 def brief(error):
-    """Fehler zum Vergleichen und Melden, ohne den wechselnden Namen der Zwischendatei."""
+    """An error for comparing and reporting, without the changing name of the temporary file."""
     return f"{type(error).__name__}({error.strerror})" if isinstance(error, OSError) and error.strerror else repr(error)
 
 
 class State:
-    """Zustand für die Weboberfläche."""
+    """State for the panel."""
 
     def __init__(self):
-        for rest in RUNTIME.glob(".tmp-*"):  # von einem abgebrochenen Lauf
+        for rest in RUNTIME.glob(".tmp-*"):  # from an interrupted run
             rest.unlink(missing_ok=True)
         old, channels = mc.read_json(str(STATE), {}) or {}, []
         try:
             archive(old)
             channels = last_seen(old)
         except (OSError, KeyError, TypeError, AttributeError) as error:
-            print(f"Letzter Stand nicht lesbar: {error!r}", file=sys.stderr, flush=True)
+            print(f"Last state not readable: {error!r}", file=sys.stderr, flush=True)
             old = {}
         self.lock = threading.Lock()
-        self.problem = None  # letzte Störung beim Schreiben, damit sie nur einmal gemeldet wird
-        self.unsure = {}  # Kanal -> (vorläufiger Startwert, seit wann), siehe _gained
+        self.problem = None  # last trouble with writing, so that it is only reported once
+        self.unsure = {}  # channel -> (preliminary starting value, since when), see _gained
         self.data = {"status": "starting", "error": None, "login_code": None,
-                     # Twitch lehnt die gespeicherte Anmeldung ab. Gilt, bis eine Anfrage wieder klappt
+                     # Twitch rejects the stored login. Stays until a request works again
                      "login_problem": old.get("login_problem") is True, "login_expires": None, "started": None, "applied_rev": None,
                      "username": None, "pending": [], "waiting": False,
-                     "total": 0, "progress": 0, "slots": [], "streamers": channels,
-                     # Laufzeit über Neustarts hinweg. Ältere Stände kennen nur started und heartbeat
+                     "total": 0, "progress": 0, "slots": [], "streamers": channels, "guests": [],
+                     # Uptime across restarts. Older states only know started and heartbeat
                      "uptime_since": old.get("uptime_since") or old.get("started"),
                      "last_active": old.get("last_active") or (old.get("heartbeat") if old.get("started") else None)}
-        self.miner = None
-        self.applier = None
+        self.miner = self.applier = self.hunter = None
 
     def set(self, **values):
-        """Eine volle Platte darf hier nichts aufhalten, der nächste regelmäßige Stand kommt gleich."""
+        """A full disk must not hold up anything here, the next regular state is only seconds away."""
         with self.lock:
             self.data.update(values)
         try:
@@ -150,14 +152,14 @@ class State:
         except OSError as error:
             if brief(error) != self.problem:
                 self.problem = brief(error)
-                print(f"Zustand nicht gespeichert: {self.problem}", file=sys.stderr, flush=True)
+                print(f"State not saved: {self.problem}", file=sys.stderr, flush=True)
 
     def _gained(self, start, i, streamer):
-        """Verdient seit dem Start. Ist der Startwert unbekannt (None), zählt nur, was gemeldet wurde.
+        """Earned since the start. If the starting value is unknown (None), only what was reported counts.
 
-        Der Startwert wird nachgetragen, sobald der Punktestand da ist. Dafür muss er ein paar
-        Sekunden gleich bleiben: Bei einer Punktemeldung ändert die Bibliothek erst den Kontostand
-        und einen Moment später den Verlauf.
+        The starting value is filled in as soon as the balance is there. It has to stay the same for a
+        few seconds: when points come in, the library changes the balance first and the history a
+        moment later.
         """
         counted = sum(h["amount"] for h in list(streamer.history.values()))
         if i >= len(start) or streamer.channel_points < 0:
@@ -176,15 +178,18 @@ class State:
         start = self.miner.original_streamers
         rows = []
         for i, s in enumerate(list(self.miner.streamers)):
+            if s.guest:  # only watched for a drop, see drop_hunter.py
+                continue
             stream = s.stream
             rows.append({
                 "name": s.username, "online": bool(s.is_online),
-                "points": max(0, s.channel_points),  # -1: noch unbekannt
+                "points": max(0, s.channel_points),  # -1: not known yet
                 "gained": self._gained(start, i, s),
                 "title": stream.title if s.is_online else None,
                 "game": stream.game_name() if s.is_online else None,
                 "viewers": stream.viewers_count if s.is_online else None,
                 "history": {k: dict(v) for k, v in list(s.history.items())},
+                "streak": streak_counts.get(s.username),
             })
         return rows
 
@@ -193,12 +198,13 @@ class State:
             now = time.time()
             if self.miner is not None:
                 rows = self.data["streamers"] = self._streamers()
-                slots = self.data["slots"] = plaetze.slots()
-                watched = {s["name"] for s in slots}
+                taken = self.data["slots"] = slots.slots()
+                self.data["guests"] = self.hunter.guests() if self.hunter else []
+                watched = {s["name"] for s in taken}
                 for row in rows:
                     row["watching"] = row["name"] in watched
                 if self.data["total"]:
-                    # Zwei Durchläufe: erst Kanal-IDs, dann Punktestände
+                    # Two passes: first the channel ids, then the balances
                     done = len(rows) + sum(1 for r in rows if r["points"])
                     self.data["progress"] = min(99, round(50 * done / self.data["total"]))
                 login_problem = getattr(self.miner.twitch, "login_problem", None)
@@ -214,20 +220,20 @@ class State:
             mc.write_json(str(STATE), self.data, sync)
 
     def finish(self):
-        """Letzter Stand vor dem Ende des Prozesses."""
+        """The last state before the process ends."""
         try:
             self.write(sync=True)
-            plaetze.sichern(sofort=True)
-            drops_filter.sichern(sofort=True)
+            slots.save(now=True)
+            drops_filter.save(now=True)
         except Exception as error:
-            print(f"Letzter Stand nicht gespeichert: {error!r}", file=sys.stderr, flush=True)
+            print(f"Last state not saved: {error!r}", file=sys.stderr, flush=True)
 
 
 state = State()
 
 
 class EventLog(logging.Handler):
-    """Schreibt INFO und höher als JSON-Zeilen, begrenzt auf KEEP Einträge."""
+    """Writes INFO and above as JSON lines, limited to KEEP entries."""
 
     KEEP = 3000
 
@@ -265,7 +271,7 @@ class EventLog(logging.Handler):
             text = record.getMessage().strip()
             code = re.search(r"enter this code: (\S+)", text)
             if code:
-                # Zustand aktualisieren, ohne auf das Schreiben der Datei zu warten
+                # Update the state without waiting for the file to be written
                 state.data.update(status="login", login_code=code.group(1),
                                   login_expires=time.time() + 1800)
             elif record.funcName in ("run", "mine") and text.startswith(("Load ", "Loading data")):
@@ -286,13 +292,23 @@ class EventLog(logging.Handler):
             self.handleError(record)
 
 
+def retired(name):
+    """Has the channel been removed from the list? channel_sync.py answers this once it is running."""
+    return False
+
+
+def release_guest(name):
+    """Counterpart in drop_hunter.py: the guest with this name, if there is one."""
+    return None
+
+
 def control():
     data = mc.read_json(CONTROL, {})
     return data if isinstance(data, dict) else {}
 
 
-# --- Einstellungen in Miner-Objekte übersetzen ----------------------------
-# Trifft immer zu. None würde der Miner als "Standardfilter übernehmen" verstehen.
+# --- Turn settings into objects of the miner -----------------------------
+# Always true. The miner would understand None as "use the default filter".
 NO_FILTER = {"by": "total_users", "where": "GTE", "value": 0}
 NOTIFIERS = {"telegram": Telegram, "discord": Discord, "webhook": Webhook,
              "matrix": Matrix, "pushover": Pushover, "gotify": Gotify}
@@ -302,16 +318,16 @@ TOPICS = {"follow_raid": "raid", "make_predictions": "predictions-channel-v1",
 
 
 def shielded(send):
-    """Ein Dienst, der nicht antwortet, kostet nur diese Nachricht.
+    """A service that does not answer costs this one message only.
 
-    Verschickt wird im einzigen Thread, der das Protokoll schreibt. Ungefangen landete der Fehler
-    samt Adresse und Token auf der Konsole, deshalb steht hier nur seine Art.
+    Messages are sent by the only thread that writes the log. If nobody caught the error, it would end
+    up on the console together with address and token, so only its kind is mentioned here.
     """
     def guarded(self, message, event):
         try:
             send(self, message, event)
         except Exception as error:
-            logger.warning(f"{type(self).__name__}: Nachricht nicht verschickt ({type(error).__name__})")
+            logger.warning(f"{type(self).__name__}: message not sent ({type(error).__name__})")
 
     return guarded
 
@@ -321,7 +337,7 @@ for _service in NOTIFIERS.values():
 
 
 def effective(settings, name=None):
-    """Standardwerte plus Abweichungen des Streamers."""
+    """Default values plus the deviations of the streamer."""
     result = {**settings["defaults"], "bet": dict(settings["defaults"]["bet"])}
     for s in settings["streamers"]:
         if s["username"] == name:
@@ -356,8 +372,8 @@ def notifier(name, values):
         values["chat_id"] = int(values["chat_id"])
     try:
         return NOTIFIERS[name](**values)
-    except Exception as error:  # z. B. Matrix-Server nicht erreichbar
-        logger.error(f"{name}: Benachrichtigungen nicht verfügbar ({type(error).__name__})")
+    except Exception as error:  # for example if the Matrix server cannot be reached
+        logger.error(f"{name}: notifications not available ({type(error).__name__})")
         return None
 
 
@@ -391,9 +407,9 @@ def build(settings):
     return miner, targets
 
 
-# --- Änderungen im laufenden Betrieb --------------------------------------
+# --- Changes while running ------------------------------------------------
 def gate(method, switch):
-    """Der Miner prüft diese Schalter nur beim Start; hier wirkt "Aus" sofort."""
+    """The miner only checks these switches on start; here "off" works right away."""
     original = getattr(Twitch, method)
 
     def guarded(self, target, *args):
@@ -410,18 +426,18 @@ gate("claim_moment", "claim_moments")
 
 
 def restart_part(settings):
-    """Alles, was der Miner nur beim Start liest: Bereich -> Wert."""
+    """Everything the miner only reads on start: part (key in messages.py) -> value."""
     log = {k: v for k, v in settings["logger"].items() if k != "colors"}
     return {
-        "Twitch-Konto": settings["username"],
-        "Kanalliste": [
+        "account": settings["username"],
+        "channels": [
             [s["username"] for s in settings["streamers"] if s["enabled"]],
             sorted(settings["blacklist"]
                    + [s["username"] for s in settings["streamers"] if not s["enabled"]]),
             settings["followers"], settings["followers_order"] if settings["followers"] else None],
-        "Protokoll": log,
-        "Statistik": settings["analytics"],
-        "Zertifikatsprüfung": settings["disable_ssl_cert_verification"],
+        "log": log,
+        "analytics": settings["analytics"],
+        "certificates": settings["disable_ssl_cert_verification"],
     }
 
 
@@ -430,24 +446,25 @@ def topics(miner):
 
 
 def ready(miner):
-    """Erst wenn der Miner selbst alle Kanäle abonniert hat."""
+    """Only once the miner itself has subscribed to all channels."""
     if miner.ws_pool is None:
         return False
-    if not miner.streamers:  # noch keine Kanäle: Der Kanal-Sync trägt sie ein, sobald es welche gibt
+    regular = [s for s in list(miner.streamers) if not s.guest]
+    if not regular:  # no channels yet: the channel sync adds them as soon as there are any
         return any(t.startswith("community-points-user-v1.") for t in topics(miner))
-    last = PubsubTopic("video-playback-by-id", streamer=miner.streamers[-1])
+    last = PubsubTopic("video-playback-by-id", streamer=regular[-1])
     return str(last) in topics(miner)
 
 
 def start_drops(miner, lock=threading.Lock()):
-    """Der Abgleich der Drops läuft erst, wenn ein Kanal ihn braucht."""
-    with lock:  # Kanal-Sync und Einstellungen können gleichzeitig hier ankommen
+    """The drop sync only starts once a channel needs it."""
+    with lock:  # channel sync and settings can arrive here at the same time
         if miner.sync_campaigns_thread is None and any(s.settings.claim_drops for s in miner.streamers):
             miner.start_sync_campaigns()
 
 
 def apply_live(miner, old, new):
-    """Übernimmt alles, was ohne Neustart geht."""
+    """Applies everything that works without a restart."""
     miner.priority[:] = [Priority[p] for p in new["priority"]]
     Settings.disable_at_in_nickname = new["disable_at_in_nickname"]
     Settings.logger.color_palette = ColorPalette(**new["logger"]["colors"])
@@ -462,11 +479,11 @@ def apply_live(miner, old, new):
             known.add(str(topic))
             pool.submit(topic)
 
-    for streamer in list(miner.streamers):
+    for streamer in [s for s in list(miner.streamers) if not s.guest]:
         before, after = effective(old, streamer.username), effective(new, streamer.username)
         if before == after:
             continue
-        # Objekte behalten: laufende Wetten verweisen auf dieselben Einstellungen
+        # Keep the objects: running bets refer to the same settings
         for key, value in bet_values(after["bet"]).items():
             setattr(streamer.settings.bet, key, value)
         for key in mc.SWITCHES:
@@ -489,7 +506,7 @@ def apply_live(miner, old, new):
 
 
 class Applier:
-    """Vergleicht gespeicherte mit aktiven Einstellungen und übernimmt Änderungen."""
+    """Compares stored settings with the active ones and applies changes."""
 
     def __init__(self, settings):
         self.started_with = self.active = settings
@@ -505,30 +522,30 @@ class Applier:
             return
         if new != self.active:
             if state.miner is None or not ready(state.miner):
-                state.set(waiting=True)  # nach dem Laden erneut versuchen
+                state.set(waiting=True)  # try again after loading
                 return
             apply_live(state.miner, self.active, new)
             self.active = new
-            logger.info("Neue Einstellungen übernommen")
+            logger.info("New settings applied")
         self.mtime = mtime
         a, b = restart_part(self.started_with), restart_part(new)
-        pending = [key for key in a if a[key] != b[key]]
+        pending = [Message(key).pack() for key in a if a[key] != b[key]]
         if state.miner is not None and ready(state.miner):
             start_drops(state.miner)
         state.set(applied_rev=mc.revision(new), pending=pending, waiting=False)
 
 
 def watch(initial, running):
-    """Reagiert auf Stopp, Neustart und geänderte Einstellungen."""
+    """Reacts to stop, restart and changed settings."""
     ticks, problems = 0, {}
 
     def attempt(name, task):
-        """Jede Aufgabe für sich: Hakt eine, laufen Herzschlag und Stopp trotzdem weiter."""
+        """Every task on its own: if one gets stuck, heartbeat and stop go on anyway."""
         try:
             result, problem = task(), None
         except Exception as error:
             result, problem = None, brief(error)
-        if problem and problem != problems.get(name):  # denselben Fehler nur einmal melden
+        if problem and problem != problems.get(name):  # report the same error only once
             logger.error(f"{name}: {problem}", exc_info=True)
         problems[name] = problem
         return result
@@ -539,21 +556,21 @@ def watch(initial, running):
 
     while True:
         time.sleep(1)
-        if attempt("control.json nicht lesbar", stop_wanted):
-            attempt("Zustand nicht gespeichert", lambda: state.set(status="stopping"))
+        if attempt("control.json not readable", stop_wanted):
+            attempt("State not saved", lambda: state.set(status="stopping"))
             if running.is_set():
                 os.kill(os.getpid(), signal.SIGTERM)
-                # Das saubere Ende beendet den Prozess. Hängt es, ist nach STOP_TIMEOUT Schluss
+                # The clean shutdown ends the process. If it hangs, STOP_TIMEOUT is the limit
                 for _ in range(STOP_TIMEOUT // 5):
                     time.sleep(5)
                     state.finish()
             os._exit(0)
         ticks += 1
         if state.applier is not None:
-            attempt("Einstellungen nicht übernommen", state.applier.check)
+            attempt("Settings not applied", state.applier.check)
         if ticks % 5 == 0:
-            attempt("Zustand nicht gespeichert", state.write)
-            attempt("Plätze nicht gespeichert", plaetze.sichern)
+            attempt("State not saved", state.write)
+            attempt("Slots not saved", slots.save)
 
 
 def wait_while_paused():
@@ -563,28 +580,29 @@ def wait_while_paused():
 
 
 def load_settings():
-    """Wartet, bis gültige Einstellungen vorliegen."""
+    """Waits until there are valid settings."""
     while True:
         raw = mc.read_json(SETTINGS)
         settings, errors = mc.validate(raw or {})
         if raw is not None and not errors:
             return settings
-        broken = sorted(CONFIG.glob(f"{SETTINGS.name}.defekt-*"))
+        broken = sorted(CONFIG.glob(f"{SETTINGS.name}.corrupt-*"))
         if raw is not None:
-            problem = "; ".join(f"{path}: {text}" for path, text in list(errors.items())[:5])
+            problem = [[path, text] for path, text in list(errors.items())[:5]]
         elif broken:
-            problem = (f"settings.json war beschädigt und liegt jetzt als config/{broken[-1].name} daneben. "
-                       "Bitte eine Sicherung einspielen oder neu speichern.")
+            problem = [[None, Message("settings_corrupt", file=broken[-1].name)]]
         else:
-            problem = "Noch keine Einstellungen gespeichert."
-        state.set(status="error", error=problem)
+            problem = [[None, Message("nothing_saved")]]
+        # The panel translates "problem", "error" is for everybody else
+        state.set(status="error", error="; ".join(f"{path}: {text}" if path else str(text) for path, text in problem),
+                  problem=[[path, text.pack()] for path, text in problem])
         time.sleep(3)
 
 
 def check_analytics(folder):
-    """Legt halb geschriebene Verlaufsdateien zur Seite.
+    """Moves half-written history files aside.
 
-    An so einer Datei bricht die Bibliothek bei jeder Punktemeldung ab, noch bevor sie gezählt ist.
+    With such a file the library fails every time points come in, even before they are counted.
     """
     for path in folder.glob("*.json"):
         with open(path, "rb") as f:
@@ -595,26 +613,26 @@ def check_analytics(folder):
 
 
 def main():
-    os.chdir(BASE)  # die Bibliothek legt cookies/, logs/ und analytics/ im Arbeitsordner an
-    # Bis der Miner seine eigene Behandlung einrichtet. Als erster Prozess im Container
-    # würde Python das Signal sonst übergehen
+    os.chdir(BASE)  # the library creates cookies/, logs/ and analytics/ in the working directory
+    # Until the miner sets up its own handler. As the first process in a container, Python
+    # would ignore the signal otherwise
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
-    kanal_sync.starten(sys.modules[__name__])
+    channel_sync.start(sys.modules[__name__])
     wait_while_paused()
     initial, running = control(), threading.Event()
     threading.Thread(target=watch, args=(initial, running), name="Control", daemon=True).start()
     settings = load_settings()
 
     if initial.get("relogin"):
-        # In der Oberfläche bestätigt: gespeicherte Anmeldung verwerfen. Erst den Auftrag abhaken,
-        # sonst meldete sich der Miner bei voller Platte nach jedem Neustart wieder ab
+        # Confirmed in the panel: throw away the stored login. Tick off the order first, otherwise the
+        # miner would sign out again after every restart if the disk is full
         initial.pop("relogin")
         mc.write_json(str(CONTROL), initial)
         (BASE / "cookies" / f"{settings['username']}.pkl").unlink(missing_ok=True)
         state.data["login_problem"] = False
 
     logging.getLogger().addHandler(EventLog())
-    state.set(status="starting", error=None, started=time.time(), streamers=[],
+    state.set(status="starting", error=None, problem=None, started=time.time(), streamers=[],
               applied_rev=mc.revision(settings), username=settings["username"])
     if settings["analytics"]["enabled"]:
         check_analytics(BASE / "analytics" / settings["username"])
@@ -623,27 +641,28 @@ def main():
         try:
             miner.analytics(host="0.0.0.0", port=5000, refresh=settings["analytics"]["refresh"],
                             days_ago=settings["analytics"]["days_ago"])
-        except Exception as error:  # lädt beim ersten Start Dateien von GitHub
-            logger.error(f"Altes Dashboard nicht verfügbar ({type(error).__name__})")
-    plaetze.verbinden(miner)
+        except Exception as error:  # loads files from GitHub on the first start
+            logger.error(f"Old dashboard not available ({type(error).__name__})")
+    slots.connect(miner)
     state.miner, state.applier = miner, Applier(settings)
     running.set()
     module = sys.modules[__name__]
-    drops_stand.starten(module)
-    bilder.starten(module)
+    drop_hunter.start(module, drops_status.start(module))
+    images.start(module)
+    streak_counts.start(module)
     try:
-        # run() statt mine(): mine() reicht followers_order nicht weiter
+        # run() instead of mine(): mine() does not pass on followers_order
         miner.run(**targets)
-        problem = "hat sich beendet"
+        problem = "has ended"
     except Exception as error:
-        problem = f"ist abgestürzt: {error!r}"
-        logger.error("Unerwarteter Fehler", exc_info=True)
-    finally:  # auch beim sauberen Ende, das hier als SystemExit vorbeikommt
+        problem = f"has crashed: {error!r}"
+        logger.error("Unexpected error", exc_info=True)
+    finally:  # also for the clean shutdown, which comes by here as SystemExit
         state.finish()
-    # Bis hier kommt nur ein Fehler. Andere Threads laufen noch, der Prozess bliebe halb tot
-    # stehen und sähe gesund aus. Deshalb ganz beenden, Docker startet ihn neu
+    # Only an error gets here. Other threads are still running, the process would stay around half
+    # dead and look healthy. So end it completely, Docker starts it again
     pause = LOGIN_PAUSE if state.data["login_problem"] else CRASH_PAUSE
-    logger.error(f"Der Miner {problem}. Neustart in {pause} Sekunden")
+    logger.error(f"The miner {problem}. Restart in {pause} seconds")
     time.sleep(pause)
     state.finish()
     os._exit(1)

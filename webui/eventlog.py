@@ -1,14 +1,14 @@
-"""Liest das Protokoll des Miners (events.jsonl) und merkt sich, was schon gelesen ist.
+"""Reads the miner's log (events.jsonl) and remembers what it has already read.
 
-Der Miner hängt Zeilen an und kürzt die Datei ab und zu, indem er sie ersetzt.
-Gelesen wird deshalb nur, was seit dem letzten Mal dazugekommen ist.
+The miner appends lines and now and then shortens the file by replacing it.
+So only what was added since the last time is read.
 """
 import json
 import os
 import threading
 from bisect import bisect_right
 
-KEEP = 8000  # etwas mehr, als der Miner je in der Datei lässt
+KEEP = 8000  # a bit more than the miner ever leaves in the file
 
 
 class EventLog:
@@ -38,7 +38,7 @@ class EventLog:
                 return
             f.seek(self.offset)
             data = f.read()
-        end = data.rfind(b"\n") + 1  # die letzte Zeile wird vielleicht gerade geschrieben
+        end = data.rfind(b"\n") + 1  # the last line may still be in the making
         self.offset += end
         for line in data[:end].splitlines():
             try:
@@ -46,14 +46,14 @@ class EventLog:
                 number, _, _ = row["id"], row["t"], row["msg"]
             except (ValueError, KeyError, TypeError):
                 continue
-            if self.ids and number <= self.ids[-1]:  # Protokoll wurde neu angelegt
+            if self.ids and number <= self.ids[-1]:  # the log started over
                 self.rows, self.ids = [], []
             self.rows.append(row)
             self.ids.append(number)
         del self.rows[:-KEEP], self.ids[:-KEEP]
 
     def after(self, number=0, limit=None):
-        """Einträge mit größerer Nummer, die ältesten zuerst."""
+        """Entries with a higher number, oldest first."""
         with self.lock:
             self._refresh()
             rows = self.rows[bisect_right(self.ids, number):]

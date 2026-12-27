@@ -1,0 +1,41 @@
+/* Charts, belongs to js/charts.js. */
+
+/* Color per source: --src for strokes and areas, --src-container as a quiet background behind icons */
+.src-watch { --src: var(--watch); --src-container: var(--watch-container); --on-src-container: var(--on-watch-container); } .src-claim { --src: var(--claim); --src-container: var(--claim-container); --on-src-container: var(--on-claim-container); }
+.src-streak { --src: var(--streak); --src-container: var(--streak-container); --on-src-container: var(--on-streak-container); } .src-raid { --src: var(--raid); --src-container: var(--raid-container); --on-src-container: var(--on-raid-container); }
+.src-bets { --src: var(--bets); --src-container: var(--bets-container); --on-src-container: var(--on-bets-container); } .src-other { --src: var(--other); --src-container: var(--other-container); --on-src-container: var(--on-other-container); }
+.swatch { flex: none; width: 12px; height: 12px; border-radius: 4px; background: var(--src); } .swatch.minus { background: none; box-shadow: inset 0 0 0 2px var(--src); }
+.mark-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--src-container); color: var(--on-src-container); } .mark-icon .icon { width: 14px; height: 14px; }
+
+/* --- Source bar --- */
+.source-bar { display: flex; gap: 2px; height: 28px; border-radius: 14px; overflow: hidden; } .source-bar.is-empty { background: var(--md-surface-container-highest); }
+/* A name that does not fit wraps into a hidden second line. That way it is never cut off. */
+.source-part { display: flex; flex-wrap: wrap; flex: 1 1 0; min-width: 6px; height: 28px; overflow: hidden; border-radius: 4px; background: var(--src); color: var(--md-surface-container-lowest); font: var(--label-m); transition: flex-grow var(--spatial); }
+.source-part > i { width: 0; height: 28px; } .source-part > span { flex: 0 0 auto; height: 28px; padding: 0 10px; line-height: 28px; white-space: nowrap; }
+.source-list { display: flex; flex-wrap: wrap; gap: 6px 16px; } .source-list li { display: flex; align-items: center; gap: 8px; min-height: 20px; } .source-list b { font: var(--label-l); }
+.source-list.with-counts { display: grid; gap: 0; } .source-list.with-counts li { min-height: 36px; } .source-list.with-counts .name { flex: 1; } .source-list.with-counts .quiet { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; } .source-list.with-counts b { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* --- Drawing area --- */
+.chart { position: relative; height: calc(var(--chart-height, 240px) + var(--chart-extra, 0px)); border-radius: var(--r-m); touch-action: pan-y; cursor: crosshair; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.chart:focus-visible { outline-offset: 6px; }
+.chart-plot { position: absolute; inset: 0; } .chart svg { overflow: visible; } .chart-plot text { fill: var(--md-on-surface-variant); font: var(--body-s); } .chart-plot .tabular { font-variant-numeric: tabular-nums; } .chart-plot .chart-now { fill: var(--md-on-surface); font-weight: 600; }
+.chart-grid { stroke: var(--md-outline-variant); stroke-opacity: .55; } .chart-grid.zero { stroke: var(--md-outline); stroke-opacity: 1; }
+.chart-band { fill: var(--md-on-surface); fill-opacity: .08; } .chart-bar { fill: var(--src); }
+.chart-line { fill: none; stroke: var(--md-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .chart-area { fill: var(--md-primary); fill-opacity: .1; }
+.chart-end, .chart-dot { fill: var(--md-primary); stroke: var(--chart-bg, var(--md-surface-container-low)); stroke-width: 2; } .chart-dot { stroke-width: 3; } .chart-cursor { stroke: var(--md-on-surface-variant); }
+.chart-mark rect { fill: var(--src-container); } .chart-mark .icon { width: 14px; height: 14px; fill: var(--on-src-container); } .chart-plot .chart-mark text { fill: var(--on-src-container); font: var(--label-m); } .chart-mark.mixed { --src-container: var(--md-surface-container-highest); --on-src-container: var(--md-on-surface); }
+.chart-tip { position: absolute; z-index: 2; top: 0; left: 0; display: grid; gap: 2px; width: max-content; max-width: min(280px, 82%); padding: 10px 14px; border-radius: var(--r-m); background: var(--md-surface-container-highest); color: var(--md-on-surface); box-shadow: var(--shadow-2); pointer-events: none; font: var(--body-s); }
+.chart-tip > b { font: var(--title-m); }
+.chart-tip-values { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 8px; margin-top: 6px; } .chart-tip-values b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; } .chart-tip-values .swatch { width: 12px; height: 4px; border-radius: 2px; }
+.chart-tip-mark { display: flex; align-items: start; gap: 8px; margin-top: 6px; line-height: 20px; overflow-wrap: anywhere; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--md-on-surface-variant); } .chart-legend li { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+
+/* Filter of the marks, also their legend. Off: only an outline and a pale sign. */
+.chart-filter { display: flex; flex-wrap: wrap; gap: 8px; } .chart-filter .chip { gap: 6px; padding: 0 12px 0 6px; } .chart-filter .chip[aria-pressed=false] .mark-icon { background: none; color: inherit; } .chart-filter .mark-icon .icon { width: 14px; height: 14px; }
+
+/* Table as high as the chart */
+.chart-table { height: var(--chart-height, 240px); border-radius: var(--r-m); background: none; } .chart-table :is(th, td) { padding: 8px 12px; white-space: nowrap; } .chart-table td:not(.end, :first-child) { white-space: normal; overflow-wrap: anywhere; } .chart-table :is(th, td):first-child { padding-left: 4px; } .chart-table th { background: var(--chart-bg, var(--md-surface-container-low)); } .chart-table td { border-color: color-mix(in srgb, var(--md-outline-variant) 55%, transparent); }
+@media (forced-colors: active) { .source-part, .chart-bar, .swatch { forced-color-adjust: none; } }
+
+/* Box around a chart with its legend, also while it loads, is empty or failed */
+.chart-empty > .notice { width: min(100%, 440px); text-align: left; } .chart-box { display: grid; gap: 12px; align-content: start; transition: opacity var(--effects); } .is-loading { opacity: .5; } .chart-empty { display: grid; place-items: center; height: calc(var(--chart-height, 240px) + 32px); padding: 16px; text-align: center; } .chart-box .chart-legend { min-height: 20px; }

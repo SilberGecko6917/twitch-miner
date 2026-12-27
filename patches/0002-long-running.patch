@@ -1,0 +1,871 @@
+Long running: a hiccup at Twitch costs one channel at most, never the whole miner
+
+Based on: rdavydov/Twitch-Channel-Points-Miner-v2 @ 8a35f87 (version 2.0.7) with 0001-... applied.
+Applied after it in the folder upstream/ while the image is built: patch -p1 < 0002-...
+Changed in December 2026. Every spot is marked LOCAL FIX in the code.
+
+TwitchChannelPointsMiner.py
+ 1. Loading channels, and refreshing them every 30 minutes
+    A broken answer ended the whole main part. Now only that one channel is missing, and the
+    channel sync adds it later.
+ 2. Starting without channels
+    If Twitch did not answer, the miner ran empty forever. Now there are several attempts and
+    then an error, which makes run.py restart the process. If the account really follows
+    nobody, it goes on empty until the channel sync finds channels. start_sync_campaigns()
+    can start the drop sync later for that reason.
+ 3. Unknown balance
+    If it could not be loaded at the start, 0 was the starting value and the whole balance
+    counted as earned later. Now it is -1 (balance) and None (starting value) until known.
+
+classes/Twitch.py
+ 4. Watch loop
+    An error while checking one channel broke off every round before anything was watched, and
+    the loop went on without a pause. Now every channel is on its own.
+ 5. Refused playback
+    Channels that Twitch does not hand out (subscribers only, region lock) sit out for a while,
+    so that they do not block a slot (blocked in hls_playback.py).
+ 6. Online only after a real answer
+    After a timeout a channel counted as online. No data now means "nothing known", a banned
+    or renamed channel counts as offline. The page of a channel is only loaded if it is live.
+ 7. Rejected login
+    login_problem remembers whether Twitch rejected the login the last time (401).
+ 8. Follow list and channel id
+    get_followers() returns None on errors instead of an empty list. get_channel_id() no longer
+    reports "Twitch does not answer" as "this channel does not exist".
+ 9. Claiming drops
+    "Claim ..." used to be in the log before the request, even if Twitch refused, and again
+    every 15 minutes. Now it comes after the success, a refusal once per drop as a warning.
+    An unreadable drop does not hold up the others.
+10. Guests of the drop hunter
+    Channels with guest = True only get a slot through the rule DROPS (see drop_hunter.py).
+    The flag is in classes/entities/Streamer.py.
+
+classes/WebSocketsPool.py
+11. Dropped connections
+    Twitch closes connections now and then, and every time there were several error lines. Now it
+    is one line once all connections are back, and a warning only after 5 minutes. After that,
+    the points of live channels are loaded once to claim bonuses that were missed.
+
+classes/entities/Drop.py, Campaign.py
+12. Times with any number of decimal places
+
+classes/Telegram.py, Discord.py, Webhook.py, Matrix.py, Pushover.py, Gotify.py, TwitchLogin.py, utils.py
+13. Timeout of 20 seconds
+    Notifications are sent by the only thread that writes the log. A service that did not
+    answer stopped it forever.
+
+classes/TwitchLogin.py
+14. Expired login code
+    This was never detected, a dead code stayed there forever. Now run.py starts over and gets
+    a fresh one.
+
+logger.py
+15. Only what somebody writes gets into the queue of the log
+
+--- a/TwitchChannelPointsMiner/classes/Discord.py
++++ b/TwitchChannelPointsMiner/classes/Discord.py
+@@ -21,4 +21,5 @@
+                     "username": "Twitch Channel Points Miner",
+                     "avatar_url": "https://i.imgur.com/X9fEkhT.png",
+                 },
++                timeout=20,
+             )
+--- a/TwitchChannelPointsMiner/classes/entities/Campaign.py
++++ b/TwitchChannelPointsMiner/classes/entities/Campaign.py
+@@ -1,15 +1,13 @@
++import re
+ from datetime import datetime
+ 
+ from TwitchChannelPointsMiner.classes.entities.Drop import Drop
+ from TwitchChannelPointsMiner.classes.Settings import Settings
+ 
+ def parse_datetime(datetime_str):
+-    for fmt in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
+-        try:
+-            return datetime.strptime(datetime_str, fmt)
+-        except ValueError:
+-            continue
+-    raise ValueError(f"time data '{datetime_str}' does not match format")
++    # LOCAL FIX: Twitch sends none, 3 or 9 decimal places, strptime handles 6 at most
++    return datetime.strptime(
++        re.sub(r"\.\d+", "", datetime_str), "%Y-%m-%dT%H:%M:%SZ")
+ 
+ class Campaign(object):
+     __slots__ = [
+--- a/TwitchChannelPointsMiner/classes/entities/Drop.py
++++ b/TwitchChannelPointsMiner/classes/entities/Drop.py
+@@ -1,15 +1,13 @@
++import re
+ from datetime import datetime
+ 
+ from TwitchChannelPointsMiner.classes.Settings import Settings
+ from TwitchChannelPointsMiner.utils import percentage
+ 
+ def parse_datetime(datetime_str):
+-    for fmt in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
+-        try:
+-            return datetime.strptime(datetime_str, fmt)
+-        except ValueError:
+-            continue
+-    raise ValueError(f"time data '{datetime_str}' does not match format")
++    # LOCAL FIX: Twitch sends none, 3 or 9 decimal places, strptime handles 6 at most
++    return datetime.strptime(
++        re.sub(r"\.\d+", "", datetime_str), "%Y-%m-%dT%H:%M:%SZ")
+ 
+ class Drop(object):
+     __slots__ = [
+--- a/TwitchChannelPointsMiner/classes/entities/Streamer.py
++++ b/TwitchChannelPointsMiner/classes/entities/Streamer.py
+@@ -88,6 +88,7 @@
+         "history",
+         "streamer_url",
+         "mutex",
++        "guest",
+     ]
+ 
+     def __init__(self, username, settings=None):
+@@ -113,6 +114,7 @@
+         self.streamer_url = f"{URL}/{self.username}"
+ 
+         self.mutex = Lock()
++        self.guest = False  # LOCAL FIX: only watched for a drop, see drop_hunter.py
+ 
+     def __repr__(self):
+         return f"Streamer(username={self.username}, channel_id={self.channel_id}, channel_points={_millify(self.channel_points)})"
+--- a/TwitchChannelPointsMiner/classes/Gotify.py
++++ b/TwitchChannelPointsMiner/classes/Gotify.py
+@@ -20,4 +20,5 @@
+                     "message": dedent(message),
+                     "priority": self.priority
+                 },
++                timeout=20,
+             )
+--- a/TwitchChannelPointsMiner/classes/Matrix.py
++++ b/TwitchChannelPointsMiner/classes/Matrix.py
+@@ -21,7 +21,8 @@
+                 "user": username,
+                 "password": password,
+                 "type": "m.login.password"
+-            }
++            },
++            timeout=20,
+         ).json()
+ 
+         self.access_token = body.get("access_token")
+@@ -36,5 +37,6 @@
+                 json={
+                     "body": dedent(message),
+                     "msgtype": "m.text"
+-                }
++                },
++                timeout=20,
+             )
+--- a/TwitchChannelPointsMiner/classes/Pushover.py
++++ b/TwitchChannelPointsMiner/classes/Pushover.py
+@@ -27,4 +27,5 @@
+                     "priority": self.priority,
+                     "sound": self.sound,
+                 },
++                timeout=20,
+             )
+--- a/TwitchChannelPointsMiner/classes/Telegram.py
++++ b/TwitchChannelPointsMiner/classes/Telegram.py
+@@ -26,4 +26,5 @@
+                     "disable_web_page_preview": True,  # include link to twitch streamer?
+                     "disable_notification": self.disable_notification,  # no sound, notif just in tray
+                 },
++                timeout=20,
+             )
+--- a/TwitchChannelPointsMiner/classes/TwitchLogin.py
++++ b/TwitchChannelPointsMiner/classes/TwitchLogin.py
+@@ -135,9 +135,10 @@
+                     sleep(interval)
+                     login_response = self.send_oauth_request(
+                         "https://id.twitch.tv/oauth2/token", post_data)
+-                    if now == expires_at:
+-                        logger.error("Code expired. Try again")
+-                        break
++                    # LOCAL FIX: this comparison never came true, a dead code stayed there forever.
++                    # run.py starts over and gets a fresh one
++                    if datetime.now(timezone.utc) >= expires_at:
++                        raise RuntimeError("The login code has expired")
+                     # 200 means success, 400 means the user haven't entered the code yet
+                     if login_response.status_code != 200:
+                         continue
+@@ -204,7 +205,7 @@
+             "Referer": "https://android.tv.twitch.tv/",
+             "User-Agent": USER_AGENTS["Android"]["TV"],
+             "X-Device-Id": self.device_id
+-        },)
++        }, timeout=20)
+         return response
+ 
+     def login_flow_backup(self, password=None):
+@@ -343,7 +344,7 @@
+     def __set_user_id(self):
+         json_data = copy.deepcopy(GQLOperations.GetIDFromLogin)
+         json_data["variables"]["login"] = self.username
+-        response = self.session.post(GQLOperations.url, json=json_data)
++        response = self.session.post(GQLOperations.url, json=json_data, timeout=20)
+ 
+         if response.status_code == 200:
+             json_response = response.json()
+--- a/TwitchChannelPointsMiner/classes/Twitch.py
++++ b/TwitchChannelPointsMiner/classes/Twitch.py
+@@ -66,6 +66,8 @@
+         "client_version",
+         "client_version_until",
+         "hls",
++        "login_problem",
++        "drops_reported",
+         "twilight_build_id_pattern",
+     ]
+ 
+@@ -87,6 +89,8 @@
+         self.client_version = CLIENT_VERSION
+         self.client_version_until = 0
+         self.hls = HLSPlayback(self)
++        self.login_problem = None  # True: Twitch rejects the login, None: not known yet
++        self.drops_reported = set()  # drops that already have a line in the log
+         self.twilight_build_id_pattern = re.compile(
+             r'window\.__twilightBuildID\s*=\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"'
+         )
+@@ -100,8 +104,9 @@
+             self.twitch_login.set_token(self.twitch_login.get_auth_token())
+ 
+     # === STREAMER / STREAM / INFO === #
+-    def update_stream(self, streamer):
+-        if streamer.stream.update_required() is True:
++    def update_stream(self, streamer, force=False):
++        """Returns True if Twitch sent details about the running stream."""
++        if force is True or streamer.stream.update_required() is True:
+             stream_info = self.get_stream_info(streamer)
+             if stream_info is not None:
+                 streamer.stream.update(
+@@ -136,6 +141,8 @@
+                 streamer.stream.payload = [
+                     {"event": "minute-watched", "properties": event_properties}
+                 ]
++                return True
++        return False
+ 
+     def get_spade_url(self, streamer):
+         try:
+@@ -158,7 +165,8 @@
+             regex_spade = '"spade_url":"(.*?)"'
+             streamer.stream.spade_url = re.search(
+                 regex_spade, response).group(1)
+-        except requests.exceptions.RequestException as e:
++        # LOCAL FIX: re.search returns None if the address is not on the page
++        except (requests.exceptions.RequestException, AttributeError) as e:
+             logger.error(
+                 f"Something went wrong during extraction of 'spade_url': {e}")
+ 
+@@ -178,11 +186,16 @@
+             GQLOperations.VideoPlayerStreamInfoOverlayChannel)
+         json_data["variables"] = {"channel": streamer.username}
+         response = self.post_gql_request(json_data)
+-        if response != {}:
+-            if response["data"]["user"]["stream"] is None:
+-                raise StreamerIsOfflineException
+-            else:
+-                return response["data"]["user"]
++        # LOCAL FIX: without data (invalid login, outage) nothing is known, not even "offline".
++        # user is null if the channel was banned or renamed
++        data = response.get("data") or {}
++        if "user" not in data:
++            return None
++        if data["user"] is None or data["user"]["stream"] is None:
++            if response.get("errors"):
++                return None
++            raise StreamerIsOfflineException
++        return data["user"]
+ 
+     def check_streamer_online(self, streamer):
+         if time.time() < streamer.offline_at + 60:
+@@ -190,12 +203,16 @@
+ 
+         if streamer.is_online is False:
+             try:
++                # LOCAL FIX: if Twitch did not answer, the channel counted as online anyway and could
++                # occupy a slot for good. Now only a real answer counts
++                if self.update_stream(streamer, force=True) is not True:
++                    return
+                 self.get_spade_url(streamer)
+-                self.update_stream(streamer)
+             except StreamerIsOfflineException:
+                 streamer.set_offline()
+             else:
+-                streamer.set_online()
++                if streamer.stream.spade_url is not None:
++                    streamer.set_online()
+         else:
+             try:
+                 self.update_stream(streamer)
+@@ -206,11 +223,12 @@
+         json_data = copy.deepcopy(GQLOperations.GetIDFromLogin)
+         json_data["variables"]["login"] = streamer_username
+         json_response = self.post_gql_request(json_data)
+-        if (
+-            "data" not in json_response
+-            or "user" not in json_response["data"]
+-            or json_response["data"]["user"] is None
++        # LOCAL FIX: "Twitch does not answer" used to mean "this channel does not exist" as well
++        if "user" not in (json_response.get("data") or {}) or (
++            json_response["data"]["user"] is None and json_response.get("errors")
+         ):
++            raise RuntimeError("Twitch gave no usable answer")
++        if json_response["data"]["user"] is None:
+             raise StreamerDoesNotExistException
+         else:
+             return json_response["data"]["user"]["id"]
+@@ -218,6 +236,7 @@
+     def get_followers(
+         self, limit: int = 100, order: FollowersOrder = FollowersOrder.ASC
+     ):
++        """LOCAL FIX: None means error, an empty list means: this account follows nobody."""
+         json_data = copy.deepcopy(GQLOperations.ChannelFollows)
+         json_data["variables"] = {"limit": limit, "order": str(order)}
+         has_next = True
+@@ -234,8 +253,10 @@
+                     last_cursor = f["cursor"]
+ 
+                 has_next = follows_response["pageInfo"]["hasNextPage"]
+-            except KeyError:
+-                return []
++                if has_next is True and not last_cursor:
++                    return None  # otherwise the list would start over forever
++            except (KeyError, TypeError, AttributeError):
++                return None
+         return follows
+ 
+     def update_raid(self, streamer, raid):
+@@ -298,13 +319,28 @@
+             logger.debug(
+                 f"Data: {json_data}, Status code: {response.status_code}, Content: {response.text}"
+             )
+-            return response.json()
++            answer = response.json()
++            self.__check_login_problem(response.status_code, answer)
++            return answer
+         except requests.exceptions.RequestException as e:
+             logger.error(
+                 f"Error with GQLOperations ({json_data['operationName']}): {e}"
+             )
+             return {}
+ 
++    # LOCAL FIX: remember a rejected login, the panel shows it
++    def __check_login_problem(self, status_code, answer):
++        if status_code == 401 or (
++            isinstance(answer, dict) and answer.get("error") == "Unauthorized"
++        ):
++            if self.login_problem is not True:
++                logger.error(
++                    "Twitch rejects the login. Please sign in again in the panel."
++                )
++            self.login_problem = True
++        elif isinstance(answer, list) or answer.get("data"):
++            self.login_problem = False
++
+     # Request for Integrity Token
+     # Twitch needs Authorization, Client-Id, X-Device-Id to generate JWT which is used for authorize gql requests
+     # Regenerate Integrity Token 5 minutes before expire
+@@ -392,6 +428,9 @@
+                     i
+                     for i in range(0, len(streamers))
+                     if streamers[i].is_online is True
++                    # LOCAL FIX: if Twitch refuses the playback (subscribers only, region lock), another
++                    # channel gets the slot for a while, see hls_playback.py
++                    and not self.hls.blocked(streamers[i])
+                     and (
+                         streamers[i].online_at == 0
+                         or (time.time() - streamers[i].online_at) > 30
+@@ -402,7 +441,15 @@
+                     if (streamers[index].stream.update_elapsed() / 60) > 10:
+                         # Why this user It's currently online but the last updated was more than 10minutes ago?
+                         # Please perform a manually update and check if the user it's online
+-                        self.check_streamer_online(streamers[index])
++                        # LOCAL FIX: a single channel must not break off the whole round
++                        try:
++                            self.check_streamer_online(streamers[index])
++                        except Exception as e:
++                            logger.error(
++                                f"{streamers[index].username}: status could not be loaded ({e!r})")
++
++                # LOCAL FIX: guests of the drop hunter may only use the slot of the DROPS rule
++                regular_index = [i for i in streamers_index if not streamers[i].guest]
+ 
+                 """
+                 Twitch has a limit - you can't watch more than 2 channels at one time.
+@@ -422,7 +469,7 @@
+                         # Get the first 2 items, they are already in order
+                         # Skip the ones already selected, otherwise the second slot stays empty
+                         streamers_watching.update(
+-                            [i for i in streamers_index if i not in streamers_watching][:remaining_watch_amount()]
++                            [i for i in regular_index if i not in streamers_watching][:remaining_watch_amount()]
+                         )
+ 
+                     elif prior in [Priority.POINTS_ASCENDING, Priority.POINTS_DESCENDING]:
+@@ -431,7 +478,7 @@
+                                 "points": streamers[index].channel_points,
+                                 "index": index
+                             }
+-                            for index in streamers_index
++                            for index in regular_index
+                         ]
+                         items = sorted(
+                             items,
+@@ -451,7 +498,7 @@
+                         Each stream must be at least 10 minutes long and it must have been at least 30 minutes since the last stream ended.
+                         Watch at least 6m for get the +10
+                         """
+-                        for index in streamers_index:
++                        for index in regular_index:
+                             if (
+                                 streamers[index].settings.watch_streak is True
+                                 and streamers[index].stream.watch_streak_missing is True
+@@ -481,7 +528,7 @@
+                     elif prior == Priority.SUBSCRIBED:
+                         streamers_with_multiplier = [
+                             index
+-                            for index in streamers_index
++                            for index in regular_index
+                             if streamers[index].viewer_has_points_multiplier()
+                         ]
+                         streamers_with_multiplier = sorted(
+@@ -579,6 +626,9 @@
+                     except requests.exceptions.Timeout as e:
+                         logger.error(
+                             f"Error while trying to send minute watched: {e}")
++                    except Exception as e:  # LOCAL FIX: the other slot goes on
++                        logger.error(
++                            f"{streamers[index].username}: watching failed ({e!r})")
+ 
+                     finally:  # LOCAL FIX: every "continue" above used to skip this pause
+                         self.__chuncked_sleep(
+@@ -591,6 +641,8 @@
+             except Exception:
+                 logger.error(
+                     "Exception raised in send minute watched", exc_info=True)
++                # LOCAL FIX: without a pause the loop went on at full load
++                self.__chuncked_sleep(20, chunk_size=chunk_size)
+ 
+     # === CHANNEL POINTS / PREDICTION === #
+     # Load the amount of current points for a channel, check if a bonus is available
+@@ -828,32 +880,34 @@
+         return campaigns
+ 
+     def claim_drop(self, drop):
+-        logger.info(
+-            f"Claim {drop}", extra={"emoji": ":package:", "event": Events.DROP_CLAIM}
+-        )
++        # LOCAL FIX: report only after the answer, success and refusal once per drop
++        def report(level, text, **extra):
++            if (drop.drop_instance_id, level) not in self.drops_reported:
++                self.drops_reported.add((drop.drop_instance_id, level))
++                logger.log(level, text, extra={"emoji": ":package:", **extra})
+ 
+         json_data = copy.deepcopy(GQLOperations.DropsPage_ClaimDropRewards)
+         json_data["variables"] = {
+             "input": {"dropInstanceID": drop.drop_instance_id}}
+         response = self.post_gql_request(json_data)
+-        try:
+-            # response["data"]["claimDropRewards"] can be null and respose["data"]["errors"] != []
+-            # or response["data"]["claimDropRewards"]["status"] === DROP_INSTANCE_ALREADY_CLAIMED
+-            if ("claimDropRewards" in response["data"]) and (
+-                response["data"]["claimDropRewards"] is None
+-            ):
+-                return False
+-            elif ("errors" in response["data"]) and (response["data"]["errors"] != []):
+-                return False
+-            elif ("claimDropRewards" in response["data"]) and (
+-                response["data"]["claimDropRewards"]["status"]
+-                in ["ELIGIBLE_FOR_ALL", "DROP_INSTANCE_ALREADY_CLAIMED"]
+-            ):
++        # response["data"]["claimDropRewards"] can be null and respose["data"]["errors"] != []
++        # or response["data"]["claimDropRewards"]["status"] === DROP_INSTANCE_ALREADY_CLAIMED
++        data = response.get("data") or {}
++        if "claimDropRewards" not in data:
++            return False  # no usable answer, try again next time
++        status = (data["claimDropRewards"] or {}).get("status")
++        if not data.get("errors"):
++            if status == "ELIGIBLE_FOR_ALL":
++                report(logging.INFO, f"Claim {drop}", event=Events.DROP_CLAIM)
+                 return True
+-            else:
+-                return False
+-        except (ValueError, KeyError):
+-            return False
++            if status == "DROP_INSTANCE_ALREADY_CLAIMED":
++                return True
++        report(
++            logging.WARNING,
++            f"Drop {drop.name} ({drop.benefit}) cannot be claimed, Twitch says: "
++            f"{status or 'refused'}. Maybe your game account has to be connected first.",
++        )
++        return False
+ 
+     def claim_all_drops_from_inventory(self):
+         inventory = self.__get_inventory()
+@@ -861,11 +915,15 @@
+             if inventory["dropCampaignsInProgress"] not in [None, {}]:
+                 for campaign in inventory["dropCampaignsInProgress"]:
+                     for drop_dict in campaign["timeBasedDrops"]:
+-                        drop = Drop(drop_dict)
+-                        drop.update(drop_dict["self"])
+-                        if drop.is_claimable is True:
+-                            drop.is_claimed = self.claim_drop(drop)
+-                            time.sleep(random.uniform(5, 10))
++                        # LOCAL FIX: one unreadable drop must not hold up the others
++                        try:
++                            drop = Drop(drop_dict)
++                            drop.update(drop_dict["self"])
++                            if drop.is_claimable is True:
++                                drop.is_claimed = self.claim_drop(drop)
++                                time.sleep(random.uniform(5, 10))
++                        except Exception as e:
++                            logger.error(f"Drop {drop_dict.get('name')} is not readable: {e!r}")
+ 
+     def sync_campaigns(self, streamers, chunk_size=3):
+         campaigns_update = 0
+--- a/TwitchChannelPointsMiner/classes/Webhook.py
++++ b/TwitchChannelPointsMiner/classes/Webhook.py
+@@ -19,8 +19,8 @@
+             url = self.endpoint + f"?event_name={str(event)}&message={message}" 
+             
+             if self.method.lower() == "get":
+-                requests.get(url=url)
++                requests.get(url=url, timeout=20)
+             elif self.method.lower() == "post":
+-                requests.post(url=url)
++                requests.post(url=url, timeout=20)
+             else:
+                 raise ValueError("Invalid method, use POST or GET")
+--- a/TwitchChannelPointsMiner/classes/WebSocketsPool.py
++++ b/TwitchChannelPointsMiner/classes/WebSocketsPool.py
+@@ -3,7 +3,7 @@
+ import random
+ import time
+ # import os
+-from threading import Thread, Timer
++from threading import Lock, Thread, Timer
+ # from pathlib import Path
+ 
+ from dateutil import parser
+@@ -24,13 +24,55 @@
+ 
+ 
+ class WebSocketsPool:
+-    __slots__ = ["ws", "twitch", "streamers", "events_predictions"]
++    __slots__ = ["ws", "twitch", "streamers", "events_predictions", "outage", "outage_lock"]
+ 
+     def __init__(self, twitch, streamers, events_predictions):
+         self.ws = []
+         self.twitch = twitch
+         self.streamers = streamers
+         self.events_predictions = events_predictions
++        # LOCAL FIX: connections that are down (index -> since) and what to do once all are back
++        self.outage = {"down": {}, "since": None, "warned": False, "refresh": False, "error": None}
++        self.outage_lock = Lock()
++
++    # LOCAL FIX: Twitch closes connections now and then, a minute later they are back. That is worth
++    # one quiet line, no matter how many connections it was. Only a long outage is a warning
++    def connection_lost(self, ws):
++        with self.outage_lock:
++            o = self.outage
++            o["down"].setdefault(ws.index, time.time())
++            o["since"] = o["since"] or time.time()
++            # Points and bonuses arrive on this one topic, so they may have been missed
++            o["refresh"] = o["refresh"] or any(
++                str(t).startswith("community-points-user-v1") for t in ws.topics)
++            minutes = (time.time() - o["down"][ws.index]) / 60
++            if minutes < 5 or o["warned"]:
++                return
++            o["warned"] = True
++        logger.warning(
++            f"Connection to Twitch has been down for {round(minutes)} minutes, still trying"
++            + (f" ({o['error']})" if o["error"] else ""))
++
++    def connection_back(self, index):
++        with self.outage_lock:
++            o = self.outage
++            if o["down"].pop(index, None) is None or o["down"]:
++                return
++            seconds, refresh = round(time.time() - o["since"]), o["refresh"]
++            self.outage = {"down": {}, "since": None, "warned": False, "refresh": False, "error": None}
++        logger.info(f"Connection to Twitch dropped, reconnected after {seconds} s")
++        if refresh:
++            Thread(target=self.refresh_points, name="Refresh points", daemon=True).start()
++
++    def refresh_points(self):
++        """Loads the points of live channels, which also claims a bonus that was missed."""
++        for streamer in list(self.streamers):
++            if streamer.is_online and self.twitch.running:
++                try:
++                    self.twitch.load_channel_points_context(streamer)
++                except Exception as e:
++                    logger.debug(f"{streamer.username}: points could not be loaded ({e!r})")
++                time.sleep(random.uniform(0.3, 0.7))
+ 
+     """
+     API Limits
+@@ -98,6 +140,8 @@
+ 
+             for topic in ws.pending_topics:
+                 ws.listen(topic, ws.twitch.twitch_login.get_auth_token())
++            if ws.topics:  # LOCAL FIX: otherwise handle_reconnection hands them over in a moment
++                ws.parent_pool.connection_back(ws.index)
+ 
+             while ws.is_closed is False:
+                 # Else: the ws is currently in reconnecting phase, you can't do ping or other operation.
+@@ -107,7 +151,7 @@
+                     time.sleep(random.uniform(25, 30))
+ 
+                     if ws.elapsed_last_pong() > 5:
+-                        logger.info(
++                        logger.debug(
+                             f"#{ws.index} - The last PONG was received more than 5 minutes ago"
+                         )
+                         WebSocketsPool.handle_reconnection(ws)
+@@ -120,11 +164,12 @@
+     def on_error(ws, error):
+         # Connection lost | [WinError 10054] An existing connection was forcibly closed by the remote host
+         # Connection already closed | Connection is already closed (raise WebSocketConnectionClosedException)
+-        logger.error(f"#{ws.index} - WebSocket error: {error}")
++        ws.parent_pool.outage["error"] = str(error)
++        logger.debug(f"#{ws.index} - WebSocket error: {error}")
+ 
+     @staticmethod
+     def on_close(ws, close_status_code, close_reason):
+-        logger.info(f"#{ws.index} - WebSocket closed")
++        logger.debug(f"#{ws.index} - WebSocket closed")
+         # On close please reconnect automatically
+         WebSocketsPool.handle_reconnection(ws)
+ 
+@@ -142,17 +187,19 @@
+             ws.is_reconnecting = True
+ 
+             if ws.forced_close is False:
+-                logger.info(
++                ws.parent_pool.connection_lost(ws)
++                logger.debug(
+                     f"#{ws.index} - Reconnecting to Twitch PubSub server in ~60 seconds"
+                 )
+                 time.sleep(30)
+ 
+                 while internet_connection_available() is False:
+                     random_sleep = random.randint(1, 3)
+-                    logger.warning(
++                    logger.debug(
+                         f"#{ws.index} - No internet connection available! Retry after {random_sleep}m"
+                     )
+                     time.sleep(random_sleep * 60)
++                    ws.parent_pool.connection_lost(ws)
+ 
+                 # Why not create a new ws on the same array index? Let's try.
+                 self = ws.parent_pool
+@@ -164,6 +211,8 @@
+ 
+                 for topic in ws.topics:
+                     self.__submit(ws.index, topic)
++                if self.ws[ws.index].is_opened:
++                    self.connection_back(ws.index)
+ 
+     @staticmethod
+     def on_message(ws, message):
+@@ -447,7 +496,7 @@
+                 #     logger.error(f"Error occurred while deleting cookie file: {str(e)}")
+ 
+         elif response["type"] == "RECONNECT":
+-            logger.info(f"#{ws.index} - Reconnection required")
++            logger.debug(f"#{ws.index} - Reconnection required")
+             WebSocketsPool.handle_reconnection(ws)
+ 
+         elif response["type"] == "PONG":
+--- a/TwitchChannelPointsMiner/logger.py
++++ b/TwitchChannelPointsMiner/logger.py
+@@ -284,6 +284,9 @@
+     # Queue handler that will handle the logger queue
+     logger_queue = queue.Queue(-1)
+     queue_handler = QueueHandler(logger_queue)
++    # LOCAL FIX: what nobody writes should not fill the queue (DEBUG contains whole answers)
++    queue_handler.setLevel(
++        min(settings.console_level, settings.file_level) if settings.save else settings.console_level)
+     root_logger = logging.getLogger()
+     root_logger.setLevel(logging.DEBUG)
+     # Add the queue handler to the root logger
+--- a/TwitchChannelPointsMiner/TwitchChannelPointsMiner.py
++++ b/TwitchChannelPointsMiner/TwitchChannelPointsMiner.py
+@@ -44,7 +44,8 @@
+ logging.getLogger("werkzeug").setLevel(logging.ERROR)
+ logging.getLogger("irc.client").setLevel(logging.ERROR)
+ logging.getLogger("seleniumwire").setLevel(logging.ERROR)
+-logging.getLogger("websocket").setLevel(logging.ERROR)
++# LOCAL FIX: its "... - goodbye" line only repeats what WebSocketsPool already handles
++logging.getLogger("websocket").setLevel(logging.CRITICAL)
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -245,7 +246,7 @@
+                     streamers_dict[username] = streamer
+ 
+             if followers is True:
+-                followers_array = self.twitch.get_followers(order=followers_order)
++                followers_array = self.__load_followers(followers_order, streamers_name == [])
+                 logger.info(
+                     f"Load {len(followers_array)} followers from your profile!",
+                     extra={"emoji": ":clipboard:"},
+@@ -259,6 +260,7 @@
+                 f"Loading data for {len(streamers_name)} streamers. Please wait...",
+                 extra={"emoji": ":nerd_face:"},
+             )
++            failed = 0
+             for username in streamers_name:
+                 if username in streamers_name:
+                     time.sleep(random.uniform(0.3, 0.7))
+@@ -287,6 +289,17 @@
+                             f"Streamer {username} does not exist",
+                             extra={"emoji": ":cry:"},
+                         )
++                    # LOCAL FIX: a broken answer costs this one channel only. The channel sync adds it
++                    # later, once Twitch answers again
++                    except Exception as e:
++                        failed += 1
++                        logger.error(f"Channel {username} could not be loaded: {e!r}")
++
++            # LOCAL FIX: without a single channel the miner used to run empty forever. If Twitch was the
++            # reason, run.py ends the process and Docker restarts it. If there really are no channels, it
++            # goes on empty until the channel sync finds some
++            if self.streamers == [] and failed > 0:
++                raise RuntimeError("Twitch gave no usable answer for any channel")
+ 
+             # Populate the streamers with default values.
+             # 1. Load channel points and auto-claim bonus
+@@ -294,6 +307,9 @@
+             # 3. DEACTIVATED: Check if the user is a moderator. (was used before the 5th of April 2021 to deactivate predictions)
+             for streamer in self.streamers:
+                 time.sleep(random.uniform(0.3, 0.7))
++                # LOCAL FIX: -1 means "balance not known yet". With 0 as the starting value, the whole
++                # balance would count as earned later on
++                streamer.channel_points = -1
+                 try:
+                     self.twitch.load_channel_points_context(streamer)
+                     self.twitch.check_streamer_online(streamer)
+@@ -303,9 +319,13 @@
+                         f"Streamer {streamer.username} does not exist",
+                         extra={"emoji": ":cry:"},
+                     )
++                except Exception as e:  # LOCAL FIX: see above
++                    logger.error(f"Channel {streamer.username} is only partly loaded: {e!r}")
+ 
++            # None: run.py fills in the starting value as soon as the balance is known
+             self.original_streamers = [
+-                streamer.channel_points for streamer in self.streamers
++                streamer.channel_points if streamer.channel_points >= 0 else None
++                for streamer in self.streamers
+             ]
+ 
+             # If we have at least one streamer with settings = make_predictions True
+@@ -319,12 +339,7 @@
+                 at_least_one_value_in_settings_is(self.streamers, "claim_drops", True)
+                 is True
+             ):
+-                self.sync_campaigns_thread = threading.Thread(
+-                    target=self.twitch.sync_campaigns,
+-                    args=(self.streamers,),
+-                )
+-                self.sync_campaigns_thread.name = "Sync campaigns/inventory"
+-                self.sync_campaigns_thread.start()
++                self.start_sync_campaigns()
+                 time.sleep(30)
+ 
+             self.minute_watcher_thread = threading.Thread(
+@@ -399,7 +414,7 @@
+                         and self.ws_pool.ws[index].elapsed_last_ping() > 10
+                         and internet_connection_available() is True
+                     ):
+-                        logger.info(
++                        logger.debug(
+                             f"#{index} - The last PING was sent more than 10 minutes ago. Reconnecting to the WebSocket..."
+                         )
+                         WebSocketsPool.handle_reconnection(self.ws_pool.ws[index])
+@@ -407,10 +422,40 @@
+                 if ((time.time() - refresh_context) // 60) >= 30:
+                     refresh_context = time.time()
+                     for index in range(0, len(self.streamers)):
+-                        if self.streamers[index].is_online:
+-                            self.twitch.load_channel_points_context(
+-                                self.streamers[index]
+-                            )
++                        # LOCAL FIX: also while the balance is unknown, and every channel on its own
++                        if self.streamers[index].is_online or self.streamers[index].channel_points < 0:
++                            try:
++                                self.twitch.load_channel_points_context(
++                                    self.streamers[index]
++                                )
++                            except Exception as e:
++                                logger.error(
++                                    f"{self.streamers[index].username}: points could not be loaded ({e!r})")
++
++    # LOCAL FIX: the thread can also start later, if the first channel with drops shows up later
++    def start_sync_campaigns(self):
++        if self.sync_campaigns_thread is None:
++            self.sync_campaigns_thread = threading.Thread(
++                target=self.twitch.sync_campaigns,
++                args=(self.streamers,),
++            )
++            self.sync_campaigns_thread.name = "Sync campaigns/inventory"
++            self.sync_campaigns_thread.start()
++
++    # LOCAL FIX: get_followers() returns None if Twitch does not answer. The miner used to start
++    # without a single channel then
++    def __load_followers(self, order, required):
++        # With a list of your own, the channel sync adds the follows later
++        for pause in (15, 30, 60, 120, 240) if required else (15,):
++            followers = self.twitch.get_followers(order=order)
++            if followers is not None:
++                return followers
++            logger.warning(f"Follow list not loaded, next attempt in {pause} seconds")
++            time.sleep(pause)
++        followers = self.twitch.get_followers(order=order)
++        if followers is None and required:
++            raise RuntimeError("The follow list could not be loaded")
++        return followers or []
+ 
+     def end(self, signum, frame):
+         if not self.running:
+@@ -490,9 +535,11 @@
+         print("")
+         for streamer_index in range(0, len(self.streamers)):
+             if self.streamers[streamer_index].history != {}:
+-                gained = (
+-                    self.streamers[streamer_index].channel_points
+-                    - self.original_streamers[streamer_index]
++                start = self.original_streamers[streamer_index]
++                gained = (  # LOCAL FIX: without a starting value, count what was reported
++                    self.streamers[streamer_index].channel_points - start
++                    if start is not None
++                    else sum(h["amount"] for h in self.streamers[streamer_index].history.values())
+                 )
+                 
+                 from colorama import Fore
+--- a/TwitchChannelPointsMiner/utils.py
++++ b/TwitchChannelPointsMiner/utils.py
+@@ -169,6 +169,7 @@
+         path.join(GITHUB_url, name),
+         headers={"User-Agent": get_user_agent("FIREFOX")},
+         stream=True,
++        timeout=20,
+     )
+     if r.status_code == 200:
+         with open(fpath, "wb") as f:
+@@ -201,7 +202,8 @@
+                     s.strip("/")
+                     for s in [GITHUB_url, "TwitchChannelPointsMiner", "__init__.py"]
+                 ]
+-            )
++            ),
++            timeout=20,
+         )
+         github_version = init2dict(r.text)
+         github_version = (

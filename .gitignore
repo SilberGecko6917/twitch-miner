@@ -1,15 +1,15 @@
-# Persönliches: Zugangsdaten, Einstellungen, Verläufe
+# Personal: credentials, settings, history
 /config/*
 /cookies/*
 /logs/*
 /analytics/*
-# Die leeren Ordner bleiben im Repo, damit sie dir gehören und nicht root
+# The empty folders stay in the repo so that they belong to you and not to root
 !/config/.gitkeep
 !/cookies/.gitkeep
 !/logs/.gitkeep
 !/analytics/.gitkeep
-/.umzug.*/
-/beiseite/
+/.migrate.*/
+/aside/
 .env
 docker-compose.override.yml
 docker-compose.override.yaml
@@ -20,5 +20,5 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
-# Arbeitsdateien des Design-Werkzeugs
+# Working files of the design tool
 /.impeccable/

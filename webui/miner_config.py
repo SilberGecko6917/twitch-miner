@@ -1,7 +1,6 @@
-"""Gemeinsames Einstellungsmodell für Miner (run.py) und Weboberfläche (app.py).
+"""The settings model shared by the miner (run.py) and the panel (app.py), plus file helpers.
 
-Nur Standardbibliothek, damit beide Container die Datei ohne weitere
-Abhängigkeiten laden können.
+Standard library only, so both containers can load it without further dependencies.
 """
 import base64
 import binascii
@@ -13,7 +12,10 @@ import re
 import sys
 import tempfile
 import time
+from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from messages import LANGUAGES, Message
 
 EVENTS = [
     "STREAMER_ONLINE", "STREAMER_OFFLINE", "GAIN_FOR_RAID", "GAIN_FOR_CLAIM",
@@ -39,29 +41,33 @@ SWITCHES = [
     "watch_streak", "community_goals",
 ]
 
-# Platzhalter: "Wert ist gesetzt, wird aber nicht an den Browser geschickt".
-SECRET_SET = "__gesetzt__"
+# Placeholder: "there is a value, but it is not sent to the browser".
+SECRET_SET = "__set__"
+PLACEHOLDERS = {SECRET_SET, "__gesetzt__"}  # the second one is in backups made before 2027
 SECRETS = [
     ("telegram", "token"), ("discord", "webhook_api"), ("webhook", "endpoint"),
     ("matrix", "password"), ("pushover", "userkey"), ("pushover", "token"),
     ("gotify", "endpoint"),
 ]
 
-# Wohin ein Geheimnis geht, wenn das getrennt davon eingestellt wird. Wer das Ziel ändert, muss es neu
-# eingeben, sonst ließe es sich an einen fremden Server schicken. Bei Discord, Webhook und Gotify steckt
-# das Ziel im Geheimnis selbst, Telegram und Pushover haben eine feste Adresse.
+# Where a secret is sent, if that is a setting of its own. Changing the target means entering the secret
+# again, otherwise it could be sent to a stranger's server. For Discord, webhook and Gotify the target is
+# part of the secret, Telegram and Pushover have a fixed address.
 TARGETS = {("matrix", "password"): "homeserver"}
 
 _EV = ["BET_WIN", "BET_LOSE", "BET_FAILED", "DROP_CLAIM", "CHAT_MENTION"]
 
-LOGO_LIMIT = 200_000  # Zeichen; der Browser verkleinert Bilder vorher
+LOGO_LIMIT = 200_000  # characters; the browser shrinks images first
 PNG = "data:image/png;base64,"
-# Startfarbe und Farbart, aus denen die Oberfläche ihr Schema rechnet (Material You)
+# Seed color and variant from which the panel computes its scheme (Material You)
 VARIANTS = ["expressive", "vibrant", "tonal"]
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
+UI_LANGUAGES = ["auto", *LANGUAGES]  # auto: the language of the browser
+HUNT_GAMES, HUNT_SKIP = 30, 300  # how many entries the drop hunter's lists may have
 
 DEFAULTS = {
-    "appearance": {"name": "Twitch Miner", "logo": "", "color": "#9146ff", "variant": "expressive"},
+    "appearance": {"name": "Twitch Miner", "logo": "", "color": "#9146ff", "variant": "expressive",
+                   "language": "auto"},
     "username": "",
     "claim_drops_startup": False,
     "disable_ssl_cert_verification": False,
@@ -85,7 +91,9 @@ DEFAULTS = {
                      "sound": "pushover", "events": _EV},
         "gotify": {"enabled": False, "endpoint": "", "priority": 8, "events": _EV},
     },
-    # Neue Installationen wetten erst, wenn man es einschaltet, und dann mit kleinen Einsätzen
+    # Drop hunter: watches a channel you do not follow if a reward is only to be had there
+    "hunt": {"enabled": True, "games": [], "skip": []},
+    # New installations only bet once you switch it on, and then with small stakes
     "defaults": {
         "make_predictions": False, "follow_raid": True, "claim_drops": True,
         "claim_moments": True, "watch_streak": True, "community_goals": False,
@@ -108,62 +116,73 @@ PLAIN = re.compile(r"[^\s/?#@]+")
 
 
 class _Check:
-    """Sammelt bereinigte Werte und Fehlermeldungen (Pfad -> Text)."""
+    """Collects cleaned values and errors (path -> Message)."""
 
     def __init__(self):
         self.errors = {}
 
-    def fail(self, path, text):
-        self.errors.setdefault(path, text)
+    def fail(self, path, key, **params):
+        self.errors.setdefault(path, Message(key, **params))
 
     def boolean(self, path, value):
         if not isinstance(value, bool):
-            self.fail(path, "Muss an oder aus sein.")
+            self.fail(path, "switch")
         return value
 
     def choice(self, path, value, options):
         if value not in options:
-            self.fail(path, "Bitte einen Wert aus der Liste wählen.")
+            self.fail(path, "choice")
         return value
 
     def number(self, path, value, low, high, whole=True):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            self.fail(path, "Bitte eine Zahl eingeben.")
+            self.fail(path, "number")
             return value
-        if not low <= value <= high:  # fängt auch NaN ab
-            self.fail(path, f"Muss zwischen {low} und {high} liegen.")
+        if not low <= value <= high:  # catches NaN as well
+            self.fail(path, "range", low=low, high=high)
             return value
         if whole and value != int(value):
-            self.fail(path, "Bitte eine ganze Zahl eingeben.")
+            self.fail(path, "whole")
             return value
         return int(value) if whole else value
 
     def text(self, path, value, required=False, limit=500):
         if not isinstance(value, str):
-            self.fail(path, "Bitte Text eingeben.")
+            self.fail(path, "text")
             return ""
         value = value.strip()
         if required and not value:
-            self.fail(path, "Darf nicht leer sein.")
+            self.fail(path, "empty")
         elif len(value) > limit or any(ord(c) < 32 for c in value):
-            self.fail(path, "Zu lang oder enthält ungültige Zeichen.")
+            self.fail(path, "characters")
         return value
 
     def subset(self, path, value, options):
         if not isinstance(value, list) or any(v not in options for v in value):
-            self.fail(path, "Enthält einen unbekannten Eintrag.")
+            self.fail(path, "unknown_entry")
             return []
         return list(dict.fromkeys(value))
+
+    def words(self, path, value, limit):
+        """A list of short texts. Case does not matter for duplicates."""
+        out = {}
+        for i, v in enumerate(value if isinstance(value, list) else [None]):
+            v = self.text(f"{path}.{i}", v, required=True, limit=100)
+            if v:
+                out.setdefault(v.casefold(), v)
+        if len(out) > limit:
+            self.fail(path, "too_many", limit=limit)
+        return list(out.values())
 
     def name(self, path, value):
         value = value.strip() if isinstance(value, str) else ""
         if not NAME.fullmatch(value):
-            self.fail(path, "Nur Buchstaben, Ziffern und _ (höchstens 25 Zeichen).")
+            self.fail(path, "name")
         return value
 
 
 def merge(base, given):
-    """Ergänzt fehlende Schlüssel aus base und verwirft unbekannte."""
+    """Adds missing keys from base and drops unknown ones."""
     if not isinstance(base, dict):
         return copy.deepcopy(given)
     given = given if isinstance(given, dict) else {}
@@ -171,7 +190,7 @@ def merge(base, given):
 
 
 def _streamer_settings(c, path, raw, parent=None):
-    """Prüft Streamer-Einstellungen. Mit parent sind es Abweichungen: None = Standard."""
+    """Checks the settings of a streamer. With a parent they are deviations: None = default."""
     partial = parent is not None
     raw = raw if isinstance(raw, dict) else {}
     out = {}
@@ -202,7 +221,7 @@ def _streamer_settings(c, path, raw, parent=None):
     delay = bet.get("delay", inherited.get("delay"))
     own = not partial or "delay" in bet or "delay_mode" in bet
     if own and mode == "PERCENTAGE" and isinstance(delay, (int, float)) and delay > 1:
-        c.fail(f"{bp}.delay", "Als Anteil angeben: 0 bis 1 (0,5 = nach der Hälfte der Zeit).")
+        c.fail(f"{bp}.delay", "share")
 
     flt = src.get("filter")
     if isinstance(flt, dict):
@@ -214,14 +233,14 @@ def _streamer_settings(c, path, raw, parent=None):
             "value": c.number(f"{fp}.value", flt.get("value"), 0, 10**12, whole=False),
         }
     elif not partial:
-        c.fail(f"{bp}.filter", "Filter fehlt.")
+        c.fail(f"{bp}.filter", "filter_missing")
     if bet or not partial:
         out["bet"] = bet
     return out
 
 
 def logo_bytes(value):
-    """Bilddaten des Logos oder None. Nur PNG, damit nie fremder Code ausgeliefert wird."""
+    """Image data of the logo or None. PNG only, so that foreign code is never served."""
     if not isinstance(value, str) or not value.startswith(PNG) or len(value) > LOGO_LIMIT:
         return None
     try:
@@ -232,7 +251,7 @@ def logo_bytes(value):
 
 
 def image_type(data):
-    """MIME-Typ nach den ersten Bytes: PNG, JPEG oder WebP, sonst None."""
+    """MIME type by the first bytes: PNG, JPEG or WebP, otherwise None."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data.startswith(b"\xff\xd8\xff"):
@@ -241,28 +260,35 @@ def image_type(data):
 
 
 def validate(raw):
-    """Gibt (bereinigte Einstellungen, Fehler) zurück."""
+    """Returns (cleaned settings, errors as path -> Message)."""
     c = _Check()
     d = merge(DEFAULTS, raw)
     look = d["appearance"]
     look["name"] = c.text("appearance.name", look["name"], required=True, limit=40)
     if look["logo"] != "" and logo_bytes(look["logo"]) is None:
-        c.fail("appearance.logo", "Bitte ein Bild wählen (PNG, höchstens 150 KB).")
+        c.fail("appearance.logo", "logo")
         look["logo"] = ""
     if not isinstance(look["color"], str) or not HEX.fullmatch(look["color"]):
-        c.fail("appearance.color", "Bitte eine Farbe wie #9146ff wählen.")
+        c.fail("appearance.color", "color")
         look["color"] = DEFAULTS["appearance"]["color"]
     look["color"] = look["color"].lower()
     if c.choice("appearance.variant", look["variant"], VARIANTS) not in VARIANTS:
         look["variant"] = DEFAULTS["appearance"]["variant"]
+    if c.choice("appearance.language", look["language"], UI_LANGUAGES) not in UI_LANGUAGES:
+        look["language"] = "auto"
     d["username"] = c.name("username", d["username"])
     for key in ("claim_drops_startup", "disable_ssl_cert_verification",
                 "disable_at_in_nickname", "followers"):
         c.boolean(key, d[key])
     d["priority"] = c.subset("priority", d["priority"], PRIORITIES)
     if not d["priority"]:
-        c.fail("priority", "Mindestens eine Regel auswählen.")
+        c.fail("priority", "one_rule")
     c.choice("followers_order", d["followers_order"], ["ASC", "DESC"])
+
+    hunt = d["hunt"]
+    c.boolean("hunt.enabled", hunt["enabled"])
+    hunt["games"] = c.words("hunt.games", hunt["games"], HUNT_GAMES)
+    hunt["skip"] = c.words("hunt.skip", hunt["skip"], HUNT_SKIP)
 
     a = d["analytics"]
     c.boolean("analytics.enabled", a["enabled"])
@@ -278,7 +304,7 @@ def validate(raw):
     try:
         ZoneInfo(log["time_zone"])
     except Exception:
-        c.fail("logger.time_zone", "Unbekannte Zeitzone, z. B. Europe/Berlin.")
+        c.fail("logger.time_zone", "time_zone")
     for event, color in log["colors"].items():
         c.choice(f"logger.colors.{event}", color, COLORS)
 
@@ -293,18 +319,18 @@ def validate(raw):
             if key in n:
                 n[key] = c.text(f"{p}.{key}", n[key], required=on, limit=2000)
                 if n[key] and not re.match(r"https?://[^\s/]+", n[key]):
-                    c.fail(f"{p}.{key}", "Muss mit http:// oder https:// beginnen.")
+                    c.fail(f"{p}.{key}", "url")
     n = d["notifications"]
     t = n["telegram"]
     t["chat_id"] = c.text("notifications.telegram.chat_id", str(t["chat_id"]), t["enabled"] is True)
     if t["chat_id"] and not re.fullmatch(r"-?\d+|@\w+", t["chat_id"]):
-        c.fail("notifications.telegram.chat_id", "Eine Zahl oder @kanalname.")
+        c.fail("notifications.telegram.chat_id", "chat_id")
     c.boolean("notifications.telegram.disable_notification", t["disable_notification"])
     c.choice("notifications.webhook.method", n["webhook"]["method"], ["GET", "POST"])
     m = n["matrix"]
     m["homeserver"] = c.text("notifications.matrix.homeserver", m["homeserver"], m["enabled"] is True)
     if m["homeserver"] and not PLAIN.fullmatch(m["homeserver"]):
-        c.fail("notifications.matrix.homeserver", "Nur der Servername, z. B. matrix.org.")
+        c.fail("notifications.matrix.homeserver", "homeserver")
     n["pushover"]["priority"] = c.number(
         "notifications.pushover.priority", n["pushover"]["priority"], -2, 1)
     n["gotify"]["priority"] = c.number(
@@ -318,7 +344,7 @@ def validate(raw):
         p = f"streamers.{i}"
         name = c.name(f"{p}.username", s.get("username")).lower()
         if name in seen:
-            c.fail(f"{p}.username", f"{name} steht schon in der Liste.")
+            c.fail(f"{p}.username", "listed_twice", name=name)
         seen.add(name)
         streamers.append({
             "username": name,
@@ -330,7 +356,7 @@ def validate(raw):
     d["blacklist"] = list(dict.fromkeys(
         c.name(f"blacklist.{i}", v).lower() for i, v in enumerate(names)))
     if not d["followers"] and not any(s["enabled"] for s in streamers):
-        c.fail("streamers", "Ohne gefolgte Kanäle muss mindestens ein Streamer aktiv sein.")
+        c.fail("streamers", "one_channel")
     return d, c.errors
 
 
@@ -343,32 +369,32 @@ def mask(settings):
 
 
 def _moved(raw, current, section, key):
-    """Soll ein gespeichertes Geheimnis woanders hingehen als bisher?"""
+    """Would a stored secret go somewhere else than before?"""
     target = TARGETS.get((section, key))
-    if not target or raw["notifications"][section][key] != SECRET_SET:
+    if not target or raw["notifications"][section][key] not in PLACEHOLDERS:
         return False
     new, old = raw["notifications"][section].get(target), current["notifications"][section][target]
     return not isinstance(new, str) or new.strip().lower() != old.strip().lower()
 
 
 def withheld(raw, current):
-    """Pfad -> Text für Geheimnisse, die unmask deshalb nicht einsetzt."""
+    """Path -> Message for secrets that unmask leaves out for that reason."""
     out = {}
     for section, key in TARGETS:
         try:
             if _moved(raw, current, section, key):
-                out[f"notifications.{section}.{key}"] = "Für einen anderen Server bitte neu eingeben."
+                out[f"notifications.{section}.{key}"] = Message("other_server")
         except (KeyError, TypeError, AttributeError):
             pass
     return out
 
 
 def unmask(raw, current):
-    """Setzt unveränderte Geheimnisse aus den gespeicherten Einstellungen ein."""
+    """Fills in unchanged secrets from the stored settings."""
     out = copy.deepcopy(raw)
     for section, key in SECRETS:
         try:
-            if out["notifications"][section][key] == SECRET_SET:
+            if out["notifications"][section][key] in PLACEHOLDERS:
                 out["notifications"][section][key] = (
                     "" if _moved(raw, current, section, key) else current["notifications"][section][key])
         except (KeyError, TypeError):
@@ -382,32 +408,31 @@ def revision(settings):
 
 
 def set_aside(path):
-    """Legt eine beschädigte Datei als *.defekt-<zeit> daneben. Gibt den neuen Pfad oder None zurück."""
-    target = base = f"{path}.defekt-{time.strftime('%Y%m%d-%H%M%S')}"
+    """Moves a corrupt file to *.corrupt-<time>. Returns the new path or None."""
+    target = base = f"{path}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}"
     for n in range(2, 100):
         if not os.path.exists(target):
             break
         target = f"{base}-{n}"
     try:
         os.rename(path, target)
-    except OSError:  # schon weg oder nur lesbar eingehängt
+    except OSError:  # already gone, or mounted read-only
         return None
-    print(f"{path} war beschädigt und liegt jetzt als {os.path.basename(target)} daneben.",
-          file=sys.stderr, flush=True)
+    print(f"{path} was corrupt and is now {os.path.basename(target)}.", file=sys.stderr, flush=True)
     return target
 
 
 def read_json(path, default=None):
-    """Liest eine JSON-Datei. Eine beschädigte wird zur Seite gelegt, nie still überschrieben."""
+    """Reads a JSON file. A corrupt one is moved aside, never silently overwritten."""
     try:
         with open(path, encoding="utf-8") as f:
             inode = os.fstat(f.fileno()).st_ino
             return json.load(f)
     except FileNotFoundError:
         return default
-    except ValueError:  # auch JSONDecodeError und UnicodeDecodeError
+    except ValueError:  # JSONDecodeError and UnicodeDecodeError as well
         try:
-            same = os.stat(path).st_ino == inode  # sonst wurde sie inzwischen neu geschrieben
+            same = os.stat(path).st_ino == inode  # otherwise it was replaced in the meantime
         except OSError:
             same = False
         if same:
@@ -416,9 +441,9 @@ def read_json(path, default=None):
 
 
 def write_json(path, data, sync=True):
-    """Atomar und nur für den Besitzer lesbar (mkstemp legt mit 0600 an).
+    """Atomic, and readable for the owner only (mkstemp creates files with 0600).
 
-    sync=False spart das Warten auf die Platte, für Dateien, die alle paar Sekunden neu entstehen.
+    sync=False does not wait for the disk, for files that are rewritten every few seconds.
     """
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     try:
@@ -431,3 +456,26 @@ def write_json(path, data, sync=True):
     except BaseException:
         os.unlink(tmp)
         raise
+
+
+# --- Older installations --------------------------------------------------
+# Until December 2026 some files and folders had German names. Order matters: the folder first.
+RENAMED = [
+    ("bilder", "images"), ("images/avatare", "images/avatars"), ("images/stand.json", "images/index.json"),
+    ("runtime/drops_geduld.json", "runtime/drops_patience.json"), ("runtime/plaetze.json", "runtime/slots.json"),
+]
+
+
+def upgrade_layout(config):
+    """Renames what still has its old name. Miner and panel both call this on start, whoever comes first does it.
+
+    During an update the old miner may save once more after the new panel has already renamed the file.
+    So the newer one of two files wins.
+    """
+    for old, new in RENAMED:
+        old, new = Path(config) / old, Path(config) / new
+        try:
+            if old.exists() and (not new.exists() or old.is_file() and old.stat().st_mtime > new.stat().st_mtime):
+                old.replace(new)
+        except OSError:  # the other container was faster
+            pass

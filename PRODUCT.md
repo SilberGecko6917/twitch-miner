@@ -8,44 +8,45 @@ web
 
 ## Users
 
-- Primär: der Betreiber selbst. Er schaut meist kurz am Handy nach, was der Miner gerade tut, und stellt am PC in Ruhe Regeln ein.
-- Sekundär: Freunde, die das Projekt aus dem Repo selbst aufsetzen und noch nichts darüber wissen.
+- Primary: the owner. Mostly glances at the phone to see what the miner is doing, and sets up rules on a computer.
+- Secondary: friends who set the project up from the repository and know nothing about it yet.
 
 ## Product Purpose
 
-Ein selbst gehosteter Miner sammelt Twitch-Kanalpunkte, Watch-Streaks und Drops. Das Panel zeigt, was er gerade schaut und was es bringt, und stellt alles ohne Dateien und Terminal ein. Erfolg: Ein Blick beantwortet „läuft er, was schaut er, was kam rein?“.
+A self-hosted miner collects Twitch channel points, watch streaks and drops. The panel shows what it is watching and what that brings, and sets everything up without files or a terminal. Success: one look answers "is it running, what is it watching, what came in?".
 
 ## Positioning
 
-Twitch zählt höchstens zwei Kanäle gleichzeitig. Das Panel macht diese zwei Plätze sichtbar: wer sie hat und warum.
+Twitch counts at most two channels at a time. The panel makes these two slots visible: who has them and why.
 
 ## Operating Context
 
-Docker auf einem eigenen Server, Zugriff über HTTPS mit selbst signiertem Zertifikat, oft über Tailscale. Läuft monatelang durch; das Panel wird mehrmals täglich für wenige Sekunden geöffnet.
+Docker on the owner's server, reached over HTTPS with a self-signed certificate, often through Tailscale. Runs for months; the panel is opened several times a day for a few seconds.
 
 ## Capabilities and Constraints
 
-- Acht Bereiche: Übersicht, Kanäle, Drops, Wetten, Sammeln, Meldungen, Protokoll, System. Alle vorhandenen Funktionen bleiben erhalten.
-- Vanilla JavaScript als ES-Module, kein Build-Schritt, keine externen Quellen zur Laufzeit. Die CSP erlaubt nur `'self'` und `data:`-Bilder, keine Inline-Skripte und keine Inline-Styles im HTML (Styles über das CSSOM sind erlaubt).
-- Oberfläche auf Deutsch, Anrede „du“.
-- Hunderte Kanäle müssen flüssig bleiben.
+- Eight areas: Overview, Channels, Drops, Bets, Rules, Alerts, Log, System.
+- Vanilla JavaScript modules, no build step, no outside sources at runtime. The CSP only allows `'self'` and `data:` images, no inline scripts and no inline styles in HTML (styles through the CSSOM are fine).
+- The interface is German and English. German addresses people with "du".
+- Hundreds of channels must stay smooth.
 
 ## Brand Commitments
 
-- Verbindlich: das ganze Panel in Material 3 Expressive mit Material You (dynamische Farben).
-- Name und Logo sind je Installation einstellbar.
+- Binding: the whole panel in Material 3 Expressive with Material You (dynamic colors).
+- The logo is a little miner with a helmet, a lamp and two eyes, one for each channel Twitch counts. It follows the chosen color.
+- Name and logo can be changed per installation.
 
 ## Evidence on Hand
 
-Nur Demo-Daten aus `tools/demo.py` für Screenshots verwenden, keine echten Kontodaten.
+Use only demo data from `tools/demo.py` for screenshots, never real account data.
 
 ## Product Principles
 
-1. Erst der Zustand, dann die Einstellung.
-2. Ein Neustart darf keine Zahlen zurücksetzen.
-3. Jede Einstellung erklärt in einem Satz, was sie bewirkt.
-4. Nichts, was Zugangsdaten enthält, verlässt den Server.
+1. State first, settings second.
+2. A restart never resets numbers.
+3. Every setting explains in one sentence what it does.
+4. Nothing that contains credentials leaves the server.
 
 ## Accessibility & Inclusion
 
-Bedienbar mit Tastatur und Screenreader, Kontrast nach WCAG AA, `prefers-reduced-motion` wird beachtet.
+Works with keyboard and screen reader, contrast meets WCAG AA, `prefers-reduced-motion` is respected.

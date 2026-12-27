@@ -1,0 +1,4 @@
+/* Details of a channel, belongs to js/channel-sheet.js. */
+.cs-head { display: flex; align-items: center; gap: 20px; padding: 0 8px; } .cs-who { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; } .cs-balance { padding: 0 8px; } .cs-balance b { font: var(--display-s); font-variation-settings: 'ROND' 100; } .cs-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px; } .channel-sheet .sheet-body > div:empty { display: none; }
+.cs-part { --chart-bg: var(--md-surface-container); display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--r-l2); background: var(--md-surface-container); } .cs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; } .cs-row > .segmented { flex: 1; } .cs-row > .segmented > button { flex: 1; padding: 0 6px; } .cs-sum b { font: var(--headline-s); font-variation-settings: 'ROND' 100; }
+.cs-part > div:empty { display: none; }

@@ -1,7 +1,7 @@
-"""Punkte-Tagebuch: woher die Punkte je Kanal und Tag kamen.
+"""Points ledger: where the points came from, per channel and day.
 
-Der Miner zählt je Kanal und Grund mit, beginnt aber bei jedem Start bei null.
-Hier werden die Zuwächse laufend auf Tage verteilt und bleiben erhalten.
+The miner counts per channel and reason, but starts at zero every time it starts.
+Here the gains are booked to days as they come in, and stay.
 """
 import re
 import threading
@@ -17,13 +17,13 @@ DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def totals(streamer):
-    """Zählerstand eines Kanals seit dem Start: Art -> [Punkte, Anzahl]."""
+    """Counters of a channel since the start: source -> [points, times]."""
     out = {}
     for reason, h in streamer.get("history", {}).items():
         entry = out.setdefault(KINDS.get(reason, "other"), [0, 0])
         entry[0] += h["amount"]
         entry[1] += h["counter"]
-    # Rest: offene Einsätze, eingelöste Belohnungen, selbst verdiente Punkte
+    # The rest: open stakes, redeemed rewards, points you earned yourself
     rest = streamer.get("gained", 0) - sum(h["amount"] for h in streamer.get("history", {}).values())
     if rest:
         out.setdefault("other", [0, 0])[0] += rest
@@ -48,9 +48,10 @@ class Ledger:
             if self.now is not None:
                 mc.set_aside(self.file)
             self.now = {"session": None, "seen": {}, "day": None, "data": {}}
-        self.past = {}  # abgeschlossene Tage ändern sich nicht mehr
-        self.watched = {}  # Kanal -> Zeitpunkt der letzten Punkte fürs Zuschauen
+        self.past = {}  # finished days do not change any more
+        self.watched = {}  # channel -> time of the last points for watching
         self.now.setdefault("done", [])
+        self.now.setdefault("guests", [])  # channels only watched for a drop, see drop_hunter.py
 
     @staticmethod
     def _usable(now):
@@ -58,15 +59,14 @@ class Ledger:
                 and isinstance(now["seen"], dict) and isinstance(now["data"], dict))
 
     def finish(self, sessions, zone, running=None):
-        """Verbucht die letzten Stände beendeter Läufe, bevor der neue Lauf dran ist.
+        """Books the last readings of finished runs before the new run takes over.
 
-        Zwischen Ende und Neustart vergehen oft weniger als die paar Sekunden, in denen
-        hier nachgesehen wird. Ohne die Endstände fehlten dann die letzten Punkte.
-        Die Läufe stehen in der Reihenfolge, in der sie endeten. Auf ihre Uhrzeit ist kein Verlass:
-        Wurde die Uhr zurückgestellt, ist der neuere Lauf der mit der kleineren Zahl.
+        A restart is often quicker than the few seconds between two looks at the state file. Without the
+        final readings the last points would be missing. The runs are listed in the order they ended.
+        Their time is not reliable: after the clock was set back, the newer run has the smaller number.
         """
         known, done = self.now["session"], self.now["done"]
-        if not known or running == known:  # seit dem letzten Mal ist nichts zu Ende gegangen
+        if not known or running == known:  # nothing ended since the last time
             return
         sessions = [s for s in sessions if s.get("started")]
         order = [s["started"] for s in sessions]
@@ -76,13 +76,13 @@ class Ledger:
                 self.update(state, zone)
 
     def _turn(self, today):
-        """Beginnt einen neuen Tag. Gibt True zurück, wenn sich etwas geändert hat."""
+        """Starts a new day. Returns True if something changed."""
         now, day = self.now, today.isoformat()
         if now["day"] == day:
             return False
         if now["day"]:
-            # Nur vorwärts: Eine zurückgestellte Uhr oder andere Zeitzone öffnet den Vortag nicht
-            # noch mal. Mehr als ein Tag zurück heißt, dass die Uhr vorher falsch ging
+            # Forward only: a clock set back or another time zone does not reopen the previous day.
+            # More than one day back means that the clock was wrong before
             if (date.fromisoformat(now["day"]) - today).days == 1:
                 return False
             if now["data"]:
@@ -92,22 +92,27 @@ class Ledger:
         return True
 
     def update(self, state, zone):
-        """Verbucht alles, was seit dem letzten Aufruf dazugekommen ist.
+        """Books everything that was added since the last call.
 
-        Der Tag wechselt auch, wenn der Miner gestoppt ist. Sonst stünde Montag am Donnerstag noch als „Heute“ da.
+        The day also changes while the miner is stopped. Otherwise Monday would still be "today" on Thursday.
         """
         session = state.get("started")
         with self.lock:
             now = self.now
             if not session and not now["day"]:
-                return  # noch nie gelaufen
+                return  # never ran
             changed = self._turn(datetime.now(ZoneInfo(zone)).date())
             if session and now["session"] != session:
                 if now["session"]:
                     now["done"] = [*now["done"], now["session"]][-20:]
                 now.update(session=session, seen={})
                 changed = True
-            for s in state.get("streamers", []) if session else []:
+            known = {s["name"] for s in state.get("streamers", [])}
+            guests = [s for s in state.get("guests", []) if s["name"] not in known]
+            marked = sorted({*(n for n in now["guests"] if n not in known), *(s["name"] for s in guests)})
+            if session and marked != now["guests"]:
+                now["guests"], changed = marked, True
+            for s in [*state.get("streamers", []), *guests] if session else []:
                 current, seen = totals(s), now["seen"].get(s["name"], {})
                 if current == seen:
                     continue
@@ -125,13 +130,13 @@ class Ledger:
                 mc.write_json(str(self.file), now)
 
     def watching(self, minutes=11):
-        """Kanäle, die zuletzt Punkte fürs Zuschauen gaben (alle 5 Minuten fällig)."""
+        """Channels that gave points for watching lately (due every 5 minutes)."""
         with self.lock:
             recent = [(t, n) for n, t in self.watched.items() if time.time() - t < minutes * 60]
         return [n for _, n in sorted(recent, reverse=True)[:2]]
 
     def _days(self, days):
-        """Die letzten Tage (None = alle) als Tag -> Kanäle, der älteste zuerst."""
+        """The last days (None = all) as day -> channels, oldest first."""
         today = self.now["day"]
         if not today:
             return {}
@@ -147,7 +152,7 @@ class Ledger:
         return found
 
     def rows(self, days):
-        """Summen je Kanal über die letzten Tage und der erste Tag mit Daten."""
+        """Sums per channel over the last days, and the first day with data."""
         with self.lock:
             result, found = {}, self._days(days)
             for data in found.values():
@@ -156,7 +161,7 @@ class Ledger:
             return result, min(found, default=None)
 
     def daily(self, days):
-        """Summen je Tag über alle Kanäle."""
+        """Sums per day over all channels."""
         with self.lock:
             result = {}
             for day, data in self._days(days).items():
