@@ -31,7 +31,7 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 
 - Einen Rechner, der immer läuft: Server, NAS, Mini-PC oder Raspberry Pi mit 64-Bit-System. 512 MB freier Arbeitsspeicher und 2 GB Speicherplatz reichen.
 - [Docker](https://docs.docker.com/engine/install/) mit Docker Compose. Unter Windows und auf dem Mac ist beides in [Docker Desktop](https://docs.docker.com/get-started/get-docker/) enthalten. Windows braucht zusätzlich Ubuntu über [WSL](https://learn.microsoft.com/de-de/windows/wsl/install).
-- [Git](https://git-scm.com/downloads) und die [GitHub-CLI](https://cli.github.com/) `gh`. Bitte nicht als ZIP herunterladen, darin fehlt der eigentliche Miner.
+- [Git](https://git-scm.com/downloads). Bitte nicht als ZIP herunterladen, darin fehlt der eigentliche Miner.
 - Ein Twitch-Konto.
 
 Unter Linux muss `docker ps` ohne `sudo` funktionieren. Falls nicht: `sudo usermod -aG docker $USER`, dann ab- und wieder anmelden.
@@ -48,7 +48,7 @@ Gibt es schon einen Miner, fragt die KI, ob du ein Backup willst und ob deine Da
 ```text
 Richte mir auf diesem Rechner den Twitch Miner ein: https://github.com/silbergecko6917/twitch-miner
 Er sammelt Kanalpunkte, Watch-Streaks und Drops auf Twitch, läuft mit Docker Compose und wird im
-Browser eingestellt. Das Repo ist privat.
+Browser eingestellt.
 
 Regeln
 - Sprich Deutsch mit mir, in einfachen Worten. Stell immer nur eine Frage und warte auf die Antwort.
@@ -62,7 +62,7 @@ Regeln
 
 1. Umsehen, ohne etwas zu ändern
 - System, freier Arbeitsspeicher und Speicherplatz (nötig sind 512 MB und 2 GB), docker,
-  docker compose, git, gh. Unter Windows muss alles in Ubuntu über WSL laufen.
+  docker compose, git. Unter Windows muss alles in Ubuntu über WSL laufen.
 - Gibt es schon einen Miner? Such in "docker ps -a" nach twitch-channel-points-miner und
   twitch-miner-webui, finde ihren Ordner mit
   docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' NAME
@@ -88,8 +88,7 @@ b) Einstellungen und Verläufe behalten oder komplett neu aufsetzen?
 Es dürfen nie zwei Miner gleichzeitig laufen. Entscheide ich mich dagegen, starte den alten wieder.
 
 3. Installieren
-- Installiere, was fehlt, nachdem du mich gefragt hast. Bei GitHub melde ich mich mit "gh auth login"
-  selbst an, dafür brauche ich eine Einladung vom Besitzer.
+- Installiere, was fehlt, nachdem du mich gefragt hast. Ein GitHub-Konto ist nicht nötig.
 - git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
   Lies dann README.de.md im neuen Ordner. Steht dort etwas anderes als hier, gilt die README.
 - Hatte eine alte Installation eine .env, nimm dieselben Ports und denselben Benutzer, aber zeig mir
@@ -129,13 +128,7 @@ Es dürfen nie zwei Miner gleichzeitig laufen. Entscheide ich mich dagegen, star
 
 Dauert etwa zehn Minuten. Alle Befehle gehören in ein Terminal auf dem Rechner, auf dem der Miner laufen soll. Unter Windows ist das ein Ubuntu-Fenster, nicht die Eingabeaufforderung.
 
-1. **Zugang holen.** Das Repo ist privat. Lass dich vom Besitzer einladen und nimm die Einladung an, sie kommt per E-Mail und steht auch unter [Einladungen](https://github.com/silbergecko6917/twitch-miner/invitations). Dann das Terminal bei GitHub anmelden und den Fragen folgen (GitHub.com, HTTPS, Git-Anmeldung mit „Yes“, Browser):
-
-   ```
-   gh auth login
-   ```
-
-2. **Herunterladen.** Der Zusatz `--recurse-submodules` holt den eigentlichen Miner gleich mit:
+1. **Herunterladen.** Der Zusatz `--recurse-submodules` holt den eigentlichen Miner gleich mit:
 
    ```
    git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
@@ -144,23 +137,23 @@ Dauert etwa zehn Minuten. Alle Befehle gehören in ein Terminal auf dem Rechner,
 
    Zusatz vergessen? Dann im Ordner `git submodule update --init` ausführen.
 
-3. **Starten.** Beim ersten Mal wird das Image gebaut, das dauert ein paar Minuten:
+2. **Starten.** Beim ersten Mal wird das Image gebaut, das dauert ein paar Minuten:
 
    ```
    docker compose up -d --build
    ```
 
-4. **Passwort anzeigen.** Es wird beim ersten Start zufällig erzeugt:
+3. **Passwort anzeigen.** Es wird beim ersten Start zufällig erzeugt:
 
    ```
    docker compose exec webui cat /app/config/initial_password.txt
    ```
 
-5. **Panel öffnen:** `https://localhost:8443`, von einem anderen Gerät im Heimnetz `https://` und die Adresse des Rechners mit `:8443`. Der Browser warnt vor dem Zertifikat, weil es auf deinem Rechner selbst erstellt wurde. Das kannst du bestätigen.
+4. **Panel öffnen:** `https://localhost:8443`, von einem anderen Gerät im Heimnetz `https://` und die Adresse des Rechners mit `:8443`. Der Browser warnt vor dem Zertifikat, weil es auf deinem Rechner selbst erstellt wurde. Das kannst du bestätigen.
 
-6. **Twitch-Namen eintragen:** anmelden, unter **System → Konto** deinen Twitch-Benutzernamen eintragen und speichern.
+5. **Twitch-Namen eintragen:** anmelden, unter **System → Konto** deinen Twitch-Benutzernamen eintragen und speichern.
 
-7. **Twitch verbinden:** Oben im Panel erscheint ein Code. Gib ihn auf [twitch.tv/activate](https://www.twitch.tv/activate) ein und bestätige. Dein Twitch-Passwort braucht der Miner nie.
+6. **Twitch verbinden:** Oben im Panel erscheint ein Code. Gib ihn auf [twitch.tv/activate](https://www.twitch.tv/activate) ein und bestätige. Dein Twitch-Passwort braucht der Miner nie.
 
 Danach lädt er deine Kanäle. Bei vielen gefolgten Kanälen dauert das ein paar Minuten.
 
@@ -221,7 +214,7 @@ Der letzte Befehl zeigt die neue Adresse an. Beim ersten Mal verlinkt er eine Se
 
 Klappt mit diesem Projekt auf einem anderen Rechner, mit dem [twitch-miner-dashboard](https://github.com/x10Lukas/twitch-miner-dashboard) und mit dem ursprünglichen Miner.
 
-1. Dieses Projekt herunterladen (Schritte 1 und 2 oben), aber noch nicht starten. Mit `docker compose build` schon mal bauen, dann steht der Miner nur kurz.
+1. Dieses Projekt herunterladen (Schritt 1 oben), aber noch nicht starten. Mit `docker compose build` schon mal bauen, dann steht der Miner nur kurz.
 2. Im **alten** Ordner: `docker compose down`. Deine Daten bleiben dabei erhalten.
 3. Im **neuen** Ordner die Daten übernehmen. Gehören die alten Dateien root, davor `sudo` schreiben:
 
@@ -268,7 +261,6 @@ docker compose logs --tail 50
 | Problem | Ursache | Lösung |
 | --- | --- | --- |
 | Bau bricht ab: „Der Ordner upstream ist leer“ | Submodul fehlt | `git submodule update --init`, dann noch mal starten |
-| `git clone` meldet „Repository not found“ | Kein Zugang oder nicht angemeldet | Einladung annehmen, `gh auth login` wiederholen |
 | „permission denied“ bei `docker` | Dein Benutzer darf Docker nicht benutzen | Siehe [Was du brauchst](#was-du-brauchst) |
 | „container name … is already in use“ | Eine alte Installation ist noch da | Im alten Ordner `docker compose down` |
 | „port is already allocated“ bei 8443 | Ein anderes Programm nutzt den Port | `PANEL_PORT=9443` in die Datei `.env` schreiben, `docker compose up -d`, Panel mit `:9443` öffnen |

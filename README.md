@@ -31,7 +31,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 
 - A computer that is always on: server, NAS, mini PC or Raspberry Pi with a 64-bit system. 512 MB of free memory and 2 GB of disk space are enough.
 - [Docker](https://docs.docker.com/engine/install/) with Docker Compose. On Windows and Mac both are part of [Docker Desktop](https://docs.docker.com/get-started/get-docker/). Windows also needs Ubuntu through [WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
-- [Git](https://git-scm.com/downloads) and the [GitHub CLI](https://cli.github.com/) `gh`. Please do not download the ZIP, the actual miner is missing in it.
+- [Git](https://git-scm.com/downloads). Please do not download the ZIP, the actual miner is missing in it.
 - A Twitch account.
 
 On Linux `docker ps` has to work without `sudo`. If it does not: `sudo usermod -aG docker $USER`, then log out and in again.
@@ -48,7 +48,7 @@ If a miner is already installed, the AI asks whether you want a backup, and whet
 ```text
 Set up Twitch Miner on this computer for me: https://github.com/silbergecko6917/twitch-miner
 It collects channel points, watch streaks and drops on Twitch, runs with Docker Compose and is
-set up in the browser. The repository is private.
+set up in the browser.
 
 Rules
 - Talk to me in my language and in simple words. Ask one question at a time and wait for my answer.
@@ -60,7 +60,7 @@ Rules
 - If a step fails, stop, read "Troubleshooting" in the README and tell me what is wrong.
 
 1. Look around, without changing anything
-- System, free memory and disk space (512 MB and 2 GB are needed), docker, docker compose, git, gh.
+- System, free memory and disk space (512 MB and 2 GB are needed), docker, docker compose, git.
   On Windows everything has to run in Ubuntu through WSL.
 - Is there a miner already? Look at "docker ps -a" for twitch-channel-points-miner and
   twitch-miner-webui, find their folder with
@@ -87,8 +87,7 @@ b) Keep my settings and history, or start from scratch?
 Two miners must never run at the same time. If I decide against the change, start the old one again.
 
 3. Install
-- Install what is missing, after asking me. I sign in to GitHub myself with "gh auth login" and need
-  an invitation from the owner for that.
+- Install what is missing, after asking me. A GitHub account is not needed.
 - git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
   Then read README.md in the new folder. If it says something different from this prompt, it is right.
 - If an old installation had a .env, use the same ports and user, but do not show me other values.
@@ -126,13 +125,7 @@ Two miners must never run at the same time. If I decide against the change, star
 
 Takes about ten minutes. All commands go into a terminal on the computer that will run the miner. On Windows that is an Ubuntu window, not the command prompt.
 
-1. **Get access.** The repository is private. Ask the owner for an invitation and accept it; it comes by e-mail and is also listed under [invitations](https://github.com/silbergecko6917/twitch-miner/invitations). Then sign the terminal in to GitHub and follow the questions (GitHub.com, HTTPS, "Yes" for Git, browser):
-
-   ```
-   gh auth login
-   ```
-
-2. **Download.** `--recurse-submodules` fetches the actual miner as well:
+1. **Download.** `--recurse-submodules` fetches the actual miner as well:
 
    ```
    git clone --recurse-submodules https://github.com/silbergecko6917/twitch-miner.git
@@ -141,23 +134,23 @@ Takes about ten minutes. All commands go into a terminal on the computer that wi
 
    Forgot it? Run `git submodule update --init` in the folder.
 
-3. **Start.** The first time the image is built, which takes a few minutes:
+2. **Start.** The first time the image is built, which takes a few minutes:
 
    ```
    docker compose up -d --build
    ```
 
-4. **Show the password.** It is created at random on the first start:
+3. **Show the password.** It is created at random on the first start:
 
    ```
    docker compose exec webui cat /app/config/initial_password.txt
    ```
 
-5. **Open the panel:** `https://localhost:8443`, or from another device in your network `https://` and the address of the computer with `:8443`. The browser warns about the certificate because your computer made it itself. You can confirm that.
+4. **Open the panel:** `https://localhost:8443`, or from another device in your network `https://` and the address of the computer with `:8443`. The browser warns about the certificate because your computer made it itself. You can confirm that.
 
-6. **Enter your Twitch name:** sign in, enter your Twitch username under **System → Account** and save. The language is under **System → Appearance**.
+5. **Enter your Twitch name:** sign in, enter your Twitch username under **System → Account** and save. The language is under **System → Appearance**.
 
-7. **Connect Twitch:** a code appears at the top of the panel. Enter it on [twitch.tv/activate](https://www.twitch.tv/activate) and confirm. The miner never needs your Twitch password.
+6. **Connect Twitch:** a code appears at the top of the panel. Enter it on [twitch.tv/activate](https://www.twitch.tv/activate) and confirm. The miner never needs your Twitch password.
 
 Then it loads your channels. If you follow many, that takes a few minutes.
 
@@ -220,7 +213,7 @@ The last command shows the new address.
 
 Works with this project on another machine and with the older [twitch-miner-dashboard](https://github.com/x10Lukas/twitch-miner-dashboard).
 
-1. Download this project (steps 1 and 2 above), but do not start it. Build it with `docker compose build`, then the miner only pauses briefly.
+1. Download this project (step 1 above), but do not start it. Build it with `docker compose build`, then the miner only pauses briefly.
 2. In the **old** folder: `docker compose down`. Your data stays.
 3. In the **new** folder, take over the data. If the old files belong to root, put `sudo` in front:
 
@@ -265,7 +258,6 @@ docker compose logs --tail 50
 | Problem | Cause | Solution |
 | --- | --- | --- |
 | Build stops because the folder upstream is empty | Submodule is missing | `git submodule update --init`, then start again |
-| `git clone` says "Repository not found" | No access or not signed in | Accept the invitation, repeat `gh auth login` |
 | "permission denied" with `docker` | Your user may not use Docker | See [What you need](#what-you-need) |
 | "container name … is already in use" | An old installation is still there | `docker compose down` in the old folder |
 | "port is already allocated" for 8443 | Another program uses the port | Put `PANEL_PORT=9443` into the file `.env`, run `docker compose up -d`, open the panel with `:9443` |
