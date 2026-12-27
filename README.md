@@ -22,7 +22,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 - Finds channels for rewards by itself, even ones you do not follow
 - Rules for priority, drops, raids and bets, also per channel
 - New channels you follow are added without a restart
-- Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook
+- Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook. Discord gets cards with profile picture and stream title, in the language chosen in the panel (English for “Same as device”)
 
 > **Before you start:** Automation like this can break Twitch's rules. In the worst case Twitch bans your account. You use it at your own risk.
 
