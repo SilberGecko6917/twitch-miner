@@ -5,7 +5,7 @@ import { S, dropProgress, loadedCount, watchedMinutes, now, channelInfo } from '
 import { sources, PERIODS, periodName, periods } from '../labels.js';
 import { icon, button, iconButton, segmented, chip, tag, select, searchField, section, card, menu } from '../ui.js';
 import { iconShape, shapePath, shapeOf, loader, wave } from '../shapes.js';
-import { avatar, streakCount } from '../avatar.js';
+import { avatar, inDanger, streakCount } from '../avatar.js';
 import { logo } from '../logo.js';
 import { pref } from '../prefs.js';
 import { sourceBar, sourceList, total, dailyBars, dataTable, tableToggle, patchTable } from '../charts.js';
@@ -167,13 +167,20 @@ function showHistory() {
 }
 
 // --- Channels -----------------------------------------------------------------------
-const FILTERS = { all: () => true, live: (s) => s.online, offline: (s) => s.loaded && !s.online, loading: (s) => !s.loaded };
-const sortNames = () => ({ live: t('overview.channels.sort.live'), name: t('overview.channels.sort.name'), points: t('overview.channels.balance'), sum: t(`overview.channels.pointsIn.${view.period}`), ...Object.fromEntries(sources().map(([k, name]) => [k, name])) });
+const FILTERS = { all: () => true, live: (s) => s.online, offline: (s) => s.loaded && !s.online, loading: (s) => !s.loaded, streak: (s) => s.flames > 0, danger: (s) => inDanger(s.flame) };
+const RARE = ['loading', 'danger']; // filters that are only there while they have channels
+const sortNames = () => ({ live: t('overview.channels.sort.live'), name: t('overview.channels.sort.name'), points: t('overview.channels.balance'), sum: t(`overview.channels.pointsIn.${view.period}`), flames: t('overview.channels.sort.flames'), ...Object.fromEntries(sources().map(([k, name]) => [k, name])) });
 const rows = new Map(); // channel → finished row. Only changed ones are filled again, the avatar stays.
 let found = [], layout = '';
 async function loadPoints() {
   const period = view.period; el.list.classList.toggle('is-loading', Boolean(data.points) && data.period !== period);
   try { const news = await api(`points/${period}`); if (period !== view.period) return; Object.assign(data, { points: news, period, pointsFailed: false }); showChannels(); } catch { if (period === view.period) { data.pointsFailed = data.period !== period; showChannels(); } } finally { if (period === view.period) el.list.classList.remove('is-loading'); }
+}
+/** Choosing one of the streak filters puts the longest streaks first, leaving them goes back to the usual order. */
+function filterBy(k) {
+  const streaks = (x) => ['streak', 'danger'].includes(x);
+  if (streaks(k) && !streaks(view.filter)) Object.assign(view, { sort: 'flames', down: true }); else if (!streaks(k) && streaks(view.filter) && view.sort === 'flames') Object.assign(view, { sort: 'live', down: true });
+  view.filter = k; view.count = CHUNK; showChannels();
 }
 /** First click: largest first, second: the other way round, third: live ones first again. */
 function sortBy(k) {
@@ -191,10 +198,10 @@ function showChannels() {
   patch(el.problem, [data.pointsFailed], () => data.pointsFailed && loadError(t('common.channel.sourcesFailed'), () => { data.pointsFailed = false; loadPoints(); }));
   const own = S.state.streamers ?? [], names = new Set(own.map((s) => s.name)), guests = (points?.guests ?? []).filter((n) => !names.has(n)).map((name) => ({ name, online: false, ...channelInfo(name), points: null, guest: true }));
   // The sources become columns of the row, so the watch streak needs another name than the source "streak".
-  const all = [...own, ...guests].map((s, i) => { const by = points?.rows[s.name] ?? {}, z = { ...s, by, known: Boolean(points), loaded: s.guest || i < loaded, watched: watched.has(s.name), flame: s.streak, sum: 0 }; for (const [k] of sources()) { z[k] = by[k]?.[0] ?? 0; z.sum += z[k]; } return z; });
+  const all = [...own, ...guests].map((s, i) => { const by = points?.rows[s.name] ?? {}, z = { ...s, by, known: Boolean(points), loaded: s.guest || i < loaded, watched: watched.has(s.name), flame: s.streak, flames: s.streak?.count ?? 0, sum: 0 }; for (const [k] of sources()) { z[k] = by[k]?.[0] ?? 0; z.sum += z[k]; } return z; });
   const size = (k) => all.filter(FILTERS[k]).length;
-  if (view.filter === 'loading' && !size('loading')) view.filter = 'all';
-  for (const [k, c] of Object.entries(el.filters)) { const count = size(k); c.hidden = k === 'loading' && !count; c.setAttribute('aria-pressed', String(view.filter === k)); write(c.lastChild, t(`overview.channels.filter.${k}`, { count })); }
+  if (RARE.includes(view.filter) && !size(view.filter)) return filterBy('all');
+  for (const [k, c] of Object.entries(el.filters)) { const count = size(k); c.hidden = RARE.includes(k) && !count; c.setAttribute('aria-pressed', String(view.filter === k)); write(c.lastChild, t(`overview.channels.filter.${k}`, { count })); }
   const q = view.query.trim().toLowerCase(), live = (a, b) => b.online - a.online || b.loaded - a.loaded || b.sum - a.sum || b.points - a.points;
   const order = view.sort === 'live' ? live : view.sort === 'name' ? (a, b) => b.name.localeCompare(a.name) : (a, b) => b[view.sort] - a[view.sort] || live(a, b);
   found = all.filter((s) => FILTERS[view.filter](s) && s.name.includes(q)).sort(view.down ? order : (a, b) => order(b, a));
@@ -204,7 +211,7 @@ function showChannels() {
   if (!found.length) { el.empty.textContent = t(own.length ? 'overview.channels.noMatch' : 'overview.channels.empty'); el.more.hidden = true; return; }
 
   const next = fitting();
-  if (next !== layout || !el.body?.isConnected) { layout = next; rows.clear(); el.list.className = `cl as-${layout}`; el.list.replaceChildren(...(layout === 'list' ? buildList() : buildTable())); el.sort.hidden = layout !== 'list'; }
+  if (next !== layout || !el.body?.isConnected) { layout = next; rows.clear(); el.list.className = `cl as-${layout}`; el.list.replaceChildren(...(layout === 'list' ? buildList() : buildTable())); }
   const whole = (k) => found.reduce((a, s) => a + s[k], 0), times = (k) => found.reduce((a, s) => a + (s.by[k]?.[1] ?? 0), 0), count = t('overview.channels.count', { count: found.length });
   patch(el.sums, [layout, view.period, count, Boolean(points), whole('points'), whole('sum'), sources().map(([k]) => [whole(k), times(k)])], () => (layout === 'list'
     ? [h('span', { class: 'content' }, h('span', { class: 'title' }, count)), h('span', { class: 'trailing' }, h('span', { class: 'cl-values' }, h('b', {}, t(`overview.channels.sumIn.${view.period}`, { points: points ? signed(whole('sum')) : '–' })), h('span', { class: 'quiet' }, t('overview.channels.inAccount', { points: whole('points') }))))]
@@ -281,7 +288,7 @@ function build({ part }) {
 
   el.since = h('p'); el.csv = iconButton('download', t('overview.csv.save'), { kind: 'tonal', onclick: csv });
   el.sort = iconButton('swap_vert', t('overview.channels.sort.action'), { kind: 'tonal', class: 'cl-sort', 'aria-haspopup': 'menu', onclick: () => menu(el.sort, Object.entries(sortNames()).map(([k, text]) => ({ text, icon: view.sort === k ? (k === 'live' ? 'check' : view.down ? 'arrow_downward' : 'arrow_upward') : 'sort', onclick: () => sortBy(k) }))) });
-  el.filters = Object.fromEntries(Object.keys(FILTERS).map((k) => [k, chip('', { on: view.filter === k, onclick: () => { view.filter = k; view.count = CHUNK; showChannels(); } })]));
+  el.filters = Object.fromEntries(Object.keys(FILTERS).map((k) => [k, chip('', { on: view.filter === k, onclick: () => filterBy(k) })]));
   el.list = h('div', { class: 'cl' }); el.problem = h('div', { class: 'cl-problem' }); el.empty = h('p', { class: 'cl-empty quiet', hidden: true }); el.more = button('', { class: 'cl-more', hidden: true, onclick: showMore });
   el.channels = section(t('common.nav.channels.title'), null, [
     h('div', { class: 'cl-bar' }, searchField(t('overview.channels.search'), view.query, (v) => { view.query = v; view.count = CHUNK; showChannels(); }), h('div', { class: 'chips', role: 'group', 'aria-label': t('overview.channels.filter.label') }, Object.values(el.filters)), h('div', { class: 'cl-buttons' }, el.sort, el.csv)),
