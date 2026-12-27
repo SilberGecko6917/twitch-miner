@@ -284,6 +284,15 @@ for nothing in ({}, {"data": {"currentUser": None}}, {"data": {"currentUser": {"
     net.session = nothing
     assert shown() == 7, nothing
 ok("the running session names the real progress, also 0. Only watched channels are asked, without an answer it stays")
+trace = (run.RUNTIME / "drop_trace.jsonl").read_text().splitlines()
+assert len(trace) == 7 and '"minutes": 7' in trace[2] and "extensions" not in "".join(trace), trace
+net.session = {"data": {"currentUser": {"dropCurrentSession": {"dropID": "d30", "currentMinutesWatched": 914, "requiredMinutesWatched": 940}}}}
+assert shown() == 4, "counts on across several rewards: 26 minutes are missing"
+net.session = told("d30", 914)
+assert shown() is None, "more than the goal says nothing"
+df._patience["only-y"][0] = 914
+assert "only-y" in check(y) and df._patience["only-y"][0] < 914
+ok("numbers that count across several rewards are converted, impossible ones ignored, the trace notes them")
 net.session = told("d30", 30)
 assert shown() == 30 and "only-y" in check(y)
 ok("a full drop keeps its slot until it is claimed")

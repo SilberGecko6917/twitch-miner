@@ -104,6 +104,7 @@ const OWN_LINES = [
   [/^Drop hunter: (\S+) is offline, looking/, 'hunterOffline', ['name']],
   [/^Drop hunter: (\S+) now streams something else, looking/, 'hunterOtherGame', ['name']],
   [/^Drop hunter: Twitch refuses the playback of (\S+), looking/, 'hunterBlocked', ['name']],
+  [/^Drop hunter: Twitch stopped counting on (\S+) at (\d+) minutes, looking/, 'hunterStalled', ['name', 'count']],
   [/^Drop hunter: (\S+) does not take part any more, looking/, 'hunterNotPart', ['name']],
   [/^Drop hunter: (.*) not completed after (\d+) minutes on (\S+), trying another channel$/s, 'hunterNext', ['reward', 'count', 'name']],
   [/^Drop hunter: (.*) did not work out, pausing for (\d+) hours$/s, 'hunterPaused', ['reward', 'count']],
