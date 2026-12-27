@@ -67,7 +67,7 @@ for port, status in enumerate(("running", "loading", "login", "rejected", "pause
     p = start(port, "--status", status, "--light", "--lang", "de")
     z = get(port, "/api/state")
     assert z["status"] == {"empty": "error", "rejected": "running"}.get(status, status) and z["login_problem"] == (status == "rejected")
-    assert set(run.State().data) - {"last_active", "guests"} <= set(z), "other fields than the real miner"
+    assert set(run.State().data) - {"last_active", "guests", "wanted_guests"} <= set(z), "other fields than the real miner"
     for s in z["streamers"]:
         shape(s, CHANNEL)
         if s["streak"]:

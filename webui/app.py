@@ -332,6 +332,7 @@ def get_state():
         state["error"] = "; ".join(f"{path}: {text}" if path else text for path, text in problem)
     state["pending"] = [say(unpack(p), lang) for p in state.get("pending", [])]
     state.pop("guests", None)  # only for the ledger
+    state.pop("wanted_guests", None)  # only for /api/points
     state["health"] = health(state, lang, now)
 
     slots = state["slots"] = state.get("slots", []) if running else []
@@ -573,7 +574,9 @@ def points(period):
     if period not in PERIODS:
         abort(404)
     rows, since = ledger.rows(PERIODS[period])
-    return jsonify(rows=rows, since=since, guests=[n for n in ledger.now["guests"] if n in rows])
+    # A guest whose reward is earned is no longer listed. Its points stay in the ledger and in the sums per day
+    wanted = (mc.read_json(STATE, {}) or {}).get("wanted_guests")
+    return jsonify(rows=rows, since=since, guests=[n for n in ledger.now["guests"] if n in rows and (wanted is None or n in wanted)])
 
 
 @app.get("/api/daily")

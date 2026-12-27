@@ -61,7 +61,7 @@ class World:
         c = self.campaigns[key]
         return {"id": key, "name": f"Campaign {key}", "game": {"id": c["game"], "displayName": c["game"]}, "timeBasedDrops": [
             {"id": f"d-{key}-{m}", "name": f"Drop {key} {m}", "startAt": "2020-01-01T00:00:00Z", "endAt": FUTURE, "requiredMinutesWatched": m,
-             "requiredSubs": c.get("subs", 0), "self": {"currentMinutesWatched": 0, "isClaimed": False, "hasPreconditionsMet": True}} for m in c["minutes"]]}
+             "requiredSubs": c.get("subs", 0), "self": {"currentMinutesWatched": 0, "isClaimed": c.get("claimed", False), "hasPreconditionsMet": True}} for m in c["minutes"]]}
 
     def post(self, data):
         kind, v = data["operationName"], data.get("variables") or {}
@@ -217,8 +217,20 @@ seen = play(8)
 assert seen.get("big_fr", 0) >= 3 and "mid_en" not in {s["name"] for s in slots.slots()}, seen
 ok("playback refused: moves on")
 
+assert hunter.wanted() == ["big_fr", "lists_it", "mid_en", "small_de"] == mc.read_json(str(run.STATE))["wanted_guests"], hunter.wanted()
+assert drop_hunter.DropHunter(run, status).wanted() == hunter.wanted(), "lost in a restart"
+status.hunter, df.hunter, slots.hunted = hunter, hunter.allowed, hunter.reward
+change(skip=["ball"])
+assert hunter.wanted() == []
+change(skip=[])
+hunter.hunts["ball"]["ends_at"], end = CLOCK[0] - 1, hunter.hunts["ball"]["ends_at"]
+assert hunter.wanted() == []
+hunter.hunts["ball"]["ends_at"] = end
+ok("the panel lists guests as long as their reward is to be had, also after a restart")
+
 world.completed.append("ball")
 play(20)
+assert hunter.wanted() == [] == mc.read_json(str(run.STATE))["wanted_guests"]
 assert hunter.target is None and "ball" not in hunter.hunts and not any(s.is_online for s in miner.streamers if s.guest)
 status.write(miner)
 assert mc.read_json(str(status.file))["available"] == [] and {s["name"] for s in slots.slots()} == {"mine1", "mine2"}
@@ -311,6 +323,7 @@ def quests_move(seen):
 seen = play(34, quests_move)
 assert set(seen) == {"n0"} and hunter.target is None and hunt("evo")["state"] == "resting", (seen, messages)
 assert any("Prize evo (Campaign evo) is watched in full for now" in m[1] for m in messages) and not play(5)
+assert hunter.wanted() == ["n0"], "a finished day is not yet the reward"
 ok("it stays until every part is full, then the reward rests")
 twitch_says(group("g1", "Prize evo", 0))
 status.load_sessions(miner), quests.load_account(miner.twitch)
@@ -455,8 +468,18 @@ df._session.clear()
 play(60)
 world.live["sim1"]["campaigns"] = world.live["sim2"]["campaigns"] = ["paid"]  # complete: Twitch no longer lists it
 play(6)
-assert hunter.target is None and "g1" in hunter.done
+assert hunter.target is None and "g1" in hunter.done and hunter.wanted() == []
 ok("campaigns of chosen games are found and watched until they are complete, foreign and paid ones are left alone")
+
+world.campaigns = {"g2": {"game": "Sims", "minutes": [30, 60]}}
+world.live = {"sim1": {"game": "Sims", "viewers": 50, "campaigns": ["g2"]}}
+scene([followed("a", "Mistwood")], games=["Sims"])
+assert play(4).get("sim1", 0) >= 2 and hunter.wanted() == ["sim1"]
+world.campaigns["g2"]["claimed"] = True  # still listed
+play(16)
+assert hunter.target is None and "g2" in hunter.done and hunter.wanted() == [], (hunter.hunts, messages[-3:])
+assert not any("did not work out" in m[1] for m in messages)
+ok("a campaign with every drop claimed is done, even if Twitch still lists it, and its guest leaves the list")
 
 # --- Trouble --------------------------------------------------------------
 world = World()
