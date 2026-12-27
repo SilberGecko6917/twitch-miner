@@ -10,6 +10,7 @@ import drops_status
 import hls_playback
 import images
 import miner_config as mc
+import quests
 import slots
 from ledger import Ledger
 from TwitchChannelPointsMiner.classes.Chat import ChatPresence
@@ -21,7 +22,7 @@ from TwitchChannelPointsMiner.logger import LoggerSettings
 Settings.logger, Settings.enable_analytics = LoggerSettings(), False
 CLOCK = [time.time()]
 clock = SimpleNamespace(time=lambda: CLOCK[0], sleep=lambda s: None)
-for module in (df, drops_status, drop_hunter, slots, hls_playback, run):
+for module in (df, drops_status, drop_hunter, slots, hls_playback, run, quests):
     module.time = clock
 images.drop_image = lambda url: None
 messages = []
@@ -48,6 +49,7 @@ class World:
         # channel -> {game, language, viewers, campaigns}; not in here: offline
         self.live, self.asked, self.campaigns, self.rewards, self.completed = {}, [], {}, [], []
         self.games, self.down = {"Chess", "Sims", "Mistwood", "Chain Reactor", "Dr. Mario"}, False
+        self.quests = {}  # request -> answer
 
     def reward(self, key, minutes=20, categories=(), channels=(), game=None, **more):
         where = " or ".join(f"/{c}" for c in channels) if channels else "a participating channel"
@@ -82,6 +84,10 @@ class World:
             return {"data": {"currentUser": {"inventory": {"gameEventDrops": [], "completedRewardCampaigns": [r for r in self.rewards if r["id"] in self.completed]}}}}
         if kind == "ViewerDropsDashboard":
             return {"data": {"currentUser": {}, "rewardCampaignsAvailableToUser": self.rewards}}
+        if kind in ("ViewerRewardDropInventory", "DropChannelCampaignsProgress"):
+            return self.quests.get(kind, {})
+        if kind == "DropCurrentSessionContext":
+            return {}
         if kind == "DropHunter":
             if v["n"] not in self.games:
                 return {"data": {"game": None}}
@@ -264,6 +270,54 @@ assert "n1" in seen and any("Twitch stopped counting on n0 at 17 minutes" in m[1
 seen = play(9, lambda seen: df.set_session("d-named-20", 17, 20))
 assert "n2" in seen, (seen, messages)
 ok("if the progress stands still for 8 minutes, another channel gets its turn")
+
+# --- A quest: Twitch keeps the progress apart ------------------------------
+world = World()
+world.rewards = [world.reward("evo", 20, categories=["Chess"])]
+world.live = {f"n{i}": {"game": "Chess", "viewers": 100 - i} for i in range(4)}
+scene()
+
+
+def group(key, name, minutes, game="Chess", **own):
+    return {"id": key, "name": name, "rewards": [{"name": name}], "self": {"status": "IN_PROGRESS", "currentMinutesWatched": minutes, **own},
+            "progressCriteria": {"requirements": {"minutesWatched": 20}, "categories": [{"id": game, "displayName": game}]}}
+
+
+def twitch_says(*groups, kind="ViewerRewardDropInventory"):
+    campaigns = [{"id": "another-id", "name": "Campaign evo", "rewardGroups": list(groups)}]
+    world.quests = {kind: {"data": {"channelDropCampaignsProgress": campaigns} if kind.startswith("DropChannel")
+                                   else {"currentUser": {"inventory": {"viewerRewardDropCampaignsInProgress": campaigns}}}}}
+
+
+play(2)
+twitch_says(group("g1", "Prize evo", 0), kind="DropChannelCampaignsProgress")
+status.load_sessions(miner)
+assert hunter.reward(hunter.streamer) == {"campaign": "Campaign evo", "name": "Prize evo", "required": 20, "minutes": 0, "guess": False}
+assert ("DropChannelCampaignsProgress", None) in world.asked
+twitch_says(group("g1", "Prize evo", 4), group("g2", "Haunter", 9), group("g3", "Elsewhere", 19, "Sims"))
+world.asked.clear()
+status.load_sessions(miner)
+assert hunter.reward(hunter.streamer) == {"campaign": "Campaign evo", "name": "Haunter", "required": 20, "minutes": 9, "guess": False}
+assert ("DropChannelCampaignsProgress", None) not in world.asked and hunt("evo")["minutes"] == 9
+ok("the panel shows the part of the reward that is being filled, with the minutes of Twitch")
+
+
+def quests_move(seen):
+    done = int(sum(seen.values()) / 2)
+    twitch_says(group("g1", "Prize evo", min(20, 4 + done)), group("g2", "Haunter", min(20, 9 + done)))
+    status.load_sessions(miner)
+
+
+seen = play(34, quests_move)
+assert set(seen) == {"n0"} and hunter.target is None and hunt("evo")["state"] == "resting", (seen, messages)
+assert any("Prize evo (Campaign evo) is watched in full for now" in m[1] for m in messages) and not play(5)
+ok("it stays until every part is full, then the reward rests")
+twitch_says(group("g1", "Prize evo", 5))
+hunter.hunts.clear()
+seen = play(12, lambda seen: status.load_sessions(miner))
+assert len(seen) == 2 and any("not completed after" in m[1] for m in messages), (seen, messages)
+ok("a quest that does not move sends the hunter to another channel")
+quests._answers.clear()
 
 # --- Not a word about it: three channels, then a break --------------------
 world = World()

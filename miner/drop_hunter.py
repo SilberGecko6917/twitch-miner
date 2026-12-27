@@ -10,11 +10,11 @@ ones, and gives it the slot of the rule DROPS until the reward is done. The rule
   at the expense of a pending watch streak.
 - Guests get no chat, no bets, no raids and no place in the channel list. Their points are booked, but marked.
 - Rewards bound to a channel ("/name") are only hunted there.
-- Twitch does not show the progress of rewards. So the hunter watches EXTRA minutes longer than required and
+- Twitch does not always name the progress. Then the hunter watches EXTRA minutes longer than required and
   looks into the inventory. If the reward is not there, it tries another channel, TRIES channels in total, then
   leaves this reward alone for PAUSE.
 - Where Twitch does name the progress, that number decides: the hunter stays while it moves and leaves the channel
-  after STALL minutes without movement.
+  after STALL minutes without movement. A reward with nothing left to fill rests until it goes on.
 - If the channel goes offline, changes its game or Twitch refuses the playback, it looks for another one.
 - For the games in the setting hunt.games, all campaigns with watch-time drops are hunted as well.
 
@@ -29,10 +29,12 @@ from types import SimpleNamespace
 import drops_filter
 import hls_playback
 import miner_config as mc
+import quests
 import slots
 from TwitchChannelPointsMiner.classes.Exceptions import StreamerDoesNotExistException, StreamerIsOfflineException
 from TwitchChannelPointsMiner.classes.Settings import Priority
 from TwitchChannelPointsMiner.classes.entities.Streamer import Streamer
+from drops_filter import game_names
 
 FILE = Path(__file__).resolve().parent / "config" / "runtime" / "drop_hunter.json"
 TICK = 15
@@ -70,10 +72,6 @@ logger = logging.getLogger("TwitchChannelPointsMiner.drop_hunter")
 
 def fold(name):
     return (name or "").strip().casefold()
-
-
-def game_names(game):
-    return {fold((game or {}).get(k)) for k in ("displayName", "name")} - {""}
 
 
 def spellings(category):
@@ -149,13 +147,26 @@ class DropHunter:
         target = self.target
         if target is None or streamer is not self.streamer:
             return None
-        told = self.told(target, streamer)
-        return {"campaign": target["campaign"], "name": target["reward"], "required": target["required"],
+        told, quest = self.told(target, streamer), self.quest(target, streamer)
+        name = target["reward"] if not quest or target["reward"] in quest["names"] else quest["names"][0] or target["reward"]
+        return {"campaign": target["campaign"], "name": name, "required": self.required(target, quest),
                 "minutes": int(self.hunt(target["id"])["minutes"]) if told is None else told, "guess": told is None}
 
     @staticmethod
-    def told(target, streamer):
+    def quest(target, streamer):
+        """The part of a reward that this channel fills right now, None if Twitch does not tell. See quests.py."""
+        return quests.current(target["id"], target["campaign"], target["reward"], game_names(streamer.stream.game))
+
+    @staticmethod
+    def required(target, quest):
+        return quest and quest["required"] or target["required"]
+
+    @classmethod
+    def told(cls, target, streamer):
         """The minutes Twitch counts for a reward. It does not name them for all, then the hunter's own count has to do."""
+        quest = cls.quest(target, streamer)
+        if quest:
+            return quest["minutes"]
         return next((drops_filter.progress(d) for c, drops in drops_filter.running(streamer) if c["id"] == target["id"]
                      for d in drops if d["name"] == target["reward"]), None)
 
@@ -170,9 +181,10 @@ class DropHunter:
         minutes = int(entry["minutes"]) if entry.get("minutes") else None
         if target and streamer and target["id"] == campaign:
             watched = any(s["name"] == streamer.username for s in self.run.state.data.get("slots", []))
-            return {"state": "watching" if watched else "waiting", "channel": streamer.username, "minutes": int(entry.get("minutes", 0)), "until": None}
+            told = self.told(target, streamer)
+            return {"state": "watching" if watched else "waiting", "channel": streamer.username, "minutes": int(entry.get("minutes", 0)) if told is None else told, "until": None}
         if (entry.get("paused_until") or 0) > now:
-            return {**NOTHING, "state": "paused", "until": entry["paused_until"]}
+            return {**NOTHING, "state": "resting" if entry.get("resting") else "paused", "until": entry["paused_until"]}
         offer = next((o for o in self.status_file.offers if o["id"] == campaign), None)
         if offer and not offer["channels"] and not offer.get("categories"):
             return {**NOTHING, "state": "impossible"}
@@ -445,9 +457,11 @@ class DropHunter:
         now, watched = time.time(), streamer.stream.minute_watched
         entry["minutes"] += watched - self.last if watched >= self.last else watched
         self.last = watched
-        told = self.told(target, streamer)
-        if told != self.moved[0]:  # [progress, own minutes at that time, did it move on this channel?]
-            self.moved = [told, entry["minutes"], self.moved[0] is not None and told is not None]
+        told, required = self.told(target, streamer), self.required(target, self.quest(target, streamer))
+        mark = None if told is None else [told, quests.total(target["id"], target["campaign"])]
+        if mark != self.moved[0]:  # [progress, own minutes at that time, did it move on this channel?]
+            self.moved = [mark, entry["minutes"], self.moved[0] is not None and mark is not None]
+        finished, again = quests.finished(target["id"], target["campaign"])
         if any(s["name"] == name for s in self.run.state.data.get("slots", [])):
             self.granted = now
         if streamer.guest and now - self.polled > POLL:
@@ -459,6 +473,9 @@ class DropHunter:
 
         if name in settings["blacklist"] or not streamer.guest and self.run.retired(name):
             self.stop()
+        elif finished:
+            entry.update(tries=0, minutes=0, channel=None, paused_until=again or now + PAUSE, resting=True)
+            self.stop(f"{self.title(target)} is watched in full for now")
         elif not streamer.is_online:
             self.stop(f"{name} is offline, looking for another channel")
         elif not self.fits(streamer.stream.game, target):
@@ -466,7 +483,7 @@ class DropHunter:
         elif hls_playback.blocked(streamer):
             entry["failed"][name] = now
             self.stop(f"Twitch refuses the playback of {name}, looking for another channel")
-        elif told is not None and told < target["required"] and entry["minutes"] - self.moved[1] >= STALL:
+        elif told is not None and told < required and entry["minutes"] - self.moved[1] >= STALL:
             if self.moved[2]:
                 entry["failed"][name] = now
                 self.stop(f"Twitch stopped counting on {name} at {told} minutes, looking for another channel")
@@ -474,7 +491,7 @@ class DropHunter:
                 self.failed(target, entry, name)
         elif target["kind"] == "campaign":
             self.check_campaign(target, entry, streamer)
-        elif entry["minutes"] >= target["required"] + EXTRA and (told is None or told >= target["required"]):
+        elif entry["minutes"] >= required + EXTRA and (told is None or told >= required):
             if now < self.recheck:
                 return
             if not self.status_file.load_inventory(miner.twitch):
@@ -513,7 +530,7 @@ class DropHunter:
             self.stop(f"{self.title(target)} not completed after {minutes} minutes on {name}, trying another channel")
 
     def pause(self, target, entry):
-        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE)
+        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=False)
         self.stop(f"{self.title(target)} did not work out, pausing for {PAUSE // 3600} hours")
 
     def tick(self, miner):

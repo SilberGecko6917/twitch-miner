@@ -1,6 +1,7 @@
 """Offline test: drops filter (game, patience) and drops status (drops.json, log lines)."""
 import logging
 import time
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import run
@@ -8,6 +9,7 @@ import images
 import drops_filter as df
 import drops_status
 import miner_config as mc
+import quests
 from TwitchChannelPointsMiner.classes.Chat import ChatPresence
 from TwitchChannelPointsMiner.classes.Settings import Settings
 from TwitchChannelPointsMiner.classes.Twitch import Twitch
@@ -16,7 +18,7 @@ from TwitchChannelPointsMiner.logger import LoggerSettings
 
 Settings.logger, Settings.enable_analytics = LoggerSettings(), False
 CLOCK = [time.time()]
-df.time = drops_status.time = SimpleNamespace(time=lambda: CLOCK[0], sleep=time.sleep)
+df.time = drops_status.time = quests.time = SimpleNamespace(time=lambda: CLOCK[0], sleep=time.sleep)
 messages = []
 
 
@@ -60,7 +62,7 @@ answers, questions = {}, []
 
 class Net:
     """Answers the requests of the filter and the inventory."""
-    refuse, down, inventory, offers, session = 0, False, None, None, None
+    refuse, down, inventory, offers, session, quests = 0, False, None, None, None, None
 
     def post_gql_request(self, data):
         questions.append(data)
@@ -70,6 +72,8 @@ class Net:
             return {"data": {"currentUser": {"inventory": self.inventory}}}
         if data["operationName"] == "DropCurrentSessionContext":
             return self.session
+        if data["operationName"] == "ViewerRewardDropInventory":
+            return self.quests
         if data["operationName"] == "ViewerDropsDashboard":
             return {"data": {"currentUser": {"dropCampaigns": None}, "rewardCampaignsAvailableToUser": self.offers}}
         if len([f for f in questions if f["operationName"] == "DropsFilter"]) <= self.refuse:
@@ -277,7 +281,7 @@ assert shown() is None
 questions.clear()
 net.session = told("d30", 0)
 assert shown() == 0
-assert [(q["operationName"], q["variables"]) for q in questions] == [("DropCurrentSessionContext", {"channelID": "4711", "channelLogin": ""})]
+assert [(q["operationName"], q["variables"]) for q in questions] == [("ViewerRewardDropInventory", {}), ("DropCurrentSessionContext", {"channelID": "4711", "channelLogin": ""})]
 net.session = told("d30", 7)
 assert shown() == 7
 for nothing in ({}, {"data": {"currentUser": None}}, {"data": {"currentUser": {"dropCurrentSession": None}}}, told("", 0)):
@@ -300,6 +304,54 @@ messages.clear()
 net.session = {"errors": [{"message": "PersistedQueryNotFound"}]}
 assert shown() == 30 and shown() == 30 and [m[0] for m in messages] == ["WARNING"], messages
 ok("if Twitch refuses the request, one warning is enough")
+
+# --- Quests: the inventory page has its own request for rewards ------------
+def quest(minutes=0, required=20, key="d30", status="IN_PROGRESS", repeat=None, **own):
+    return {"id": key, "name": "Group", "rewards": [{"name": "Haunter"}], "self": {"status": status, "currentMinutesWatched": minutes, **own},
+            "progressCriteria": {"requirementType": "WATCH", "requirements": {"minutesWatched": required, "subs": 0}, "repeatableConfig": repeat,
+                                 "categories": [{"id": "7", "displayName": "Mistwood", "name": "Mistwood"}]}}
+
+
+def in_progress(*groups):
+    net.quests = {"data": {"currentUser": {"inventory": {"viewerRewardDropCampaignsInProgress": [{"id": "q", "name": "Evolutions", "rewardGroups": list(groups)}]}}}}
+
+
+def when(minutes):
+    return datetime.fromtimestamp(CLOCK[0] + minutes * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def state(*groups):
+    (row,) = quests.parse([{"id": "q", "name": "Evolutions", "rewardGroups": list(groups)}])
+    return row["minutes"], row["open"]
+
+
+in_progress(quest(4))
+assert shown() == 4, "what Twitch says about the group goes before the session"
+net.quests = {}
+assert shown() == 4, "without an answer the last number stays"
+CLOCK[0] += quests.FRESH + 1
+assert shown() == 30, "but not for ever"
+messages.clear()
+net.quests = {"errors": [{"message": "PersistedQueryNotFound"}]}
+assert shown() == 30 and shown() == 30 and [m[0] for m in messages] == ["WARNING"], messages
+in_progress(quest(20, status="CLAIMED"))
+status.load_sessions(miner)
+assert not any(d["id"] == "d30" for _, drops in df.running(y) for d in drops), "an earned group takes no slot"
+quests._answers.clear()
+ok("the progress of rewards comes from the request of the inventory page, one warning if Twitch refuses it")
+
+daily = {"repeatableTimes": 7}
+whole = {**daily, "shouldCompleteAllRepeatsToEarn": True}
+for group, expected in [
+        (quest(4), (4, True)), (quest(914), (20, False)), (quest(20, status="CLAIMABLE"), (20, False)), (quest(3, status="EXPIRED"), (3, False)),
+        (quest(4, repeat=daily, currentWindow={"expiresAt": when(60)}), (4, True)), (quest(4, repeat=daily, currentWindow={"expiresAt": when(-1)}), (0, True)),
+        (quest(20, status="CLAIMED", repeat=daily, grantCount=1, nextEligibleAt=when(480)), (20, False)),
+        (quest(20, status="CLAIMED", repeat=daily, grantCount=1, nextEligibleAt=when(-1)), (0, True)),
+        (quest(20, repeat=daily, grantCount=7), (20, False)), (quest(20, status="CLAIMABLE", repeat=whole, grantCount=2), (0, True)),
+        (quest(20, status="CLAIMABLE", repeat=whole, grantCount=7), (20, False))]:
+    assert state(group) == expected, (group, state(group), expected)
+assert not quests.parse([None, {"id": "q"}, {"id": "q", "rewardGroups": [None, {**quest(), "self": None}, quest(required=0)]}])
+ok("groups that repeat, are full, earned or over are told apart")
 # --- Rewards still to be earned -------------------------------------------
 for text, expected in {
         "While supplies last! Watch 15 minutes of /moon_pickle streaming Chain Reactor to earn the Frost Pretzel reward!": ["moon_pickle"],

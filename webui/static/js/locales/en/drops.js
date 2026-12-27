@@ -42,7 +42,7 @@ export default {
     enabled: { label: 'Hunt drops', hint: 'Steps in when none of your channels offers the drop.' },
     state: {
       watching: 'Running on {channel}', waiting: 'Comes next as soon as a slot is free for it', waitingFor: 'Starts as soon as {channel} is live and a slot is free', waitingAny: 'Starts as soon as one of the channels is live and a slot is free',
-      searching: 'Looking for a live channel that takes part', paused: 'Did not work out, next try: {when}', pausedOnly: 'Did not work out, tries again later', skipped: 'Skipped',
+      searching: 'Looking for a live channel that takes part', paused: 'Did not work out, next try: {when}', pausedOnly: 'Did not work out, tries again later', resting: 'Everything is watched for now, goes on: {when}', skipped: 'Skipped',
       off: 'The drop hunter is off', blocked: 'Needs “Collect drops” and the rule “Drops”', impossible: 'Twitch does not say where to get it', pending: 'Starts after saving',
     },
     games: {
