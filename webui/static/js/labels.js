@@ -117,6 +117,8 @@ const OWN_LINES = [
   [/^Streak counts: Twitch does not answer/, 'streaksOld'],
   [/^Drops filter: Twitch refuses the request for drops/, 'dropsRefused'],
   [/^The miner has crashed: (.*)\. Restart in (\d+) seconds$/s, 'crashed', ['error', 'count']],
+  [/^Health check: Watching has a problem\. The miner has stopped watching and is restarting itself now\.$/, 'healthRestart'],
+  [/^Health check: Watching has a problem\. No stream is playing, and several automatic restarts did not help\./, 'healthRestartUseless'],
   [/^(\w+): message not sent \((\w+)\)$/, 'alertFailed', ['service', 'error']],
 ];
 /** Lines of the health check name the check by its English name, which is the key in capitals. */

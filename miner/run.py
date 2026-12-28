@@ -6,7 +6,7 @@ images, streak_counts, health, alerts). They hook into the library without chang
 
 All settings are changed in the panel, not here. Whatever works without a restart is applied right
 after saving (apply_live). Start, stop and restart come through config/control.json; the current
-state is in config/runtime/. For a restart the process ends itself, Docker then starts it again
+state is in config/runtime/. The health check can ask for a restart, too. For a restart the process ends itself, Docker then starts it again
 (restart: unless-stopped).
 """
 import json
@@ -57,6 +57,7 @@ STATE, EVENTS_FILE = RUNTIME / "state.json", RUNTIME / "events.jsonl"
 SESSIONS = RUNTIME / "sessions.json"
 RUNTIME.mkdir(parents=True, exist_ok=True)
 
+restart = threading.Event()  # set by health.py if only a restart can help
 STOP_TIMEOUT = 60  # seconds until a shutdown that hangs is cut short
 ACTIVE = ("starting", "loading", "running")  # counts as uptime
 UPTIME_GAP = 15 * 60  # a longer break resets the uptime
@@ -564,7 +565,7 @@ def watch(initial, running):
 
     def stop_wanted():
         now = control()
-        return bool(now.get("paused")) or now.get("restart") != initial.get("restart")
+        return restart.is_set() or bool(now.get("paused")) or now.get("restart") != initial.get("restart")
 
     while True:
         time.sleep(1)

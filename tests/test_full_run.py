@@ -146,6 +146,10 @@ def miner():
             if Path("/app/guest").exists():
                 Path("/app/guest").unlink()
                 earn("stranger_de", 10, "WATCH")
+            if Path("/app/broken").exists():  # the thread that watches the streams dies
+                Path("/app/broken").unlink()
+                run.state.miner.minute_watcher_thread = finished = threading.Thread(target=str)
+                finished.start()
             real_sleep(0.05)
         # something comes in at the last second
         earn("moon_pickle", 300, "WATCH_STREAK")
@@ -274,4 +278,18 @@ assert not [e for e in entries if "Drop received" in e["msg"]] and any("Drop hun
 Path("/app/end").touch()
 assert p.wait(40) == 0
 ok(f"clean end, no errors from the extensions ({len(trouble)} other warnings)")
+
+# Watching stops: the miner ends by itself, and Docker starts it again
+p = start(heartbeat() - time.time() + 60)
+wait(lambda: Path("/app/ready").exists() and len(state().get("slots", [])) == 2, 60, "not ready for the third time")
+Path("/app/broken").touch()
+assert p.wait(60) == 0
+messages = lambda: [e["msg"] for e in web.get("/api/events").get_json() if str(e["event"]).startswith("HEALTH")]  # noqa: E731
+assert len(messages()) == 1 and "restarting itself now" in messages()[0], messages()
+p = start(heartbeat() - time.time() + 60)
+wait(lambda: len(messages()) == 2, 90, "the end of the problem is not reported")
+assert any("Watching works again" in m for m in messages()), messages()
+Path("/app/end").touch()
+assert p.wait(40) == 0
+ok("watching stops: the miner restarts itself and reports that it works again")
 print("ALL OK")
