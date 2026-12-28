@@ -664,7 +664,7 @@ def demo_update(updates, kind):
     """Never asks GitHub. The button is only answered with "in progress"."""
     found = {"count": 0 if kind == "none" else 3, "newest": "b" * 40, "restart": kind == "miner",
              "changes": ["Overview: sort channels by streak length", "Drops: show guests that were visited", "Alerts: shorter texts"]}
-    updates.check = lambda now: None
+    updates.check, updates.search = lambda now: None, lambda now: "ok"
     updates.commit, updates.checked, updates.found = "a" * 40, time.time(), found
     if kind not in ("none", "panel", "miner"):
         state = {"running": "running", "failed": "failed"}.get(kind, "ready")

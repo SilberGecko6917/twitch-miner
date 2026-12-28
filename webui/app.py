@@ -424,6 +424,12 @@ def miner(action):
     return jsonify(ok=True)
 
 
+@app.post("/api/update/search")
+def search_update():
+    now = time.time()
+    return jsonify(result=updates.search(now), update=updates.status(now))
+
+
 @app.post("/api/update")
 def start_update():
     with write_lock:

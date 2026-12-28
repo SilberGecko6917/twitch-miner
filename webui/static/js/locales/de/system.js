@@ -73,7 +73,8 @@ export default {
     running: { title: 'Update läuft', text: 'Das dauert meist ein paar Minuten. Das Panel ist zwischendurch kurz weg und lädt sich danach selbst neu.' },
     failed: { title: 'Das Update hat nicht geklappt', short: 'Die bisherige Version läuft weiter.', text: 'Das Update hat nicht geklappt, die bisherige Version läuft weiter. Der Server meldet:' },
     stuck: { title: 'Der Server reagiert nicht auf das Update', short: 'Starte es dort von Hand.', text: 'Der Server hat auf den Knopf nicht reagiert. Starte das Update dort von Hand.' },
-    current: 'Aktuell, geprüft {ago}', unknown: 'Noch nicht geprüft', done: 'Update installiert.',
+    current: 'Aktuell, geprüft {ago}', unknown: 'Noch nicht geprüft', done: 'Update installiert.', searching: 'Suche nach Updates …',
+    search: { action: 'Nach Updates suchen', nothing: 'Du hast schon die neueste Version.', failed: 'GitHub ist gerade nicht erreichbar. Bitte später noch mal versuchen.', unknown: 'Diese Version kennt GitHub nicht, deshalb lässt sich nicht nach Updates suchen.' },
   },
   about: { title: 'Über', update: 'Update', version: 'Miner-Version', channels: 'Kanäle', uptime: 'Laufzeit ohne Pause', notRunning: 'Läuft gerade nicht', started: 'Letzter Start', unknown: 'Unbekannt' },
 };

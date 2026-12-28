@@ -73,7 +73,8 @@ export default {
     running: { title: 'Update in progress', text: 'This usually takes a few minutes. The panel is gone for a moment and then loads itself again.' },
     failed: { title: 'The update did not work', short: 'The current version keeps running.', text: 'The update did not work, the current version keeps running. The server says:' },
     stuck: { title: 'The server does not react to the update', short: 'Start it there by hand.', text: 'The server did not react to the button. Start the update there by hand.' },
-    current: 'Up to date, checked {ago}', unknown: 'Not checked yet', done: 'Update installed.',
+    current: 'Up to date, checked {ago}', unknown: 'Not checked yet', done: 'Update installed.', searching: 'Searching for updates …',
+    search: { action: 'Search for updates', nothing: 'You already have the latest version.', failed: 'GitHub cannot be reached right now. Please try again later.', unknown: 'GitHub does not know this version, so there is no way to search for updates.' },
   },
   about: { title: 'About', update: 'Update', version: 'Miner version', channels: 'Channels', uptime: 'Uptime without a break', notRunning: 'Not running right now', started: 'Last start', unknown: 'Unknown' },
 };
