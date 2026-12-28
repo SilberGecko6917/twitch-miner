@@ -67,6 +67,12 @@ EARNED = [("Lantern Hat", GAMES[0]), ("Rusty Anchor", GAMES[3]), ("Spark Trail",
           ("Chain Crown", GAMES[1]), ("Moon Sail", GAMES[3])]
 REWARDS = [("Three months of free music", "Cloudtune Summer Event"), ("10 % off headphones", "Earworm Fall Event")]
 # id, kind, campaign, reward, game, minutes, days left, channels, categories, text, what the hunter does
+CHECKS = {  # id -> what keeps it from moving, everything else is fine
+    "r-pretzel": {"state": "you", "minutes": 0, "day": 0, "days": 3, "counts": "Pretzel Crumb", "fits": "tight", "reasons": [{"key": "choose", "name": "Pretzel Crumb", "channels": 3}]},
+    "c-gravel": {"state": "you", "minutes": 23, "reasons": [{"key": "account", "url": "https://example.com/link"}]},
+    "r-blanket": {"state": "unsure", "reasons": [{"key": "nothing", "channels": 3}]},
+    "r-sub": {"state": "you", "reasons": [{"key": "subscription"}]},
+}
 AVAILABLE = [
     ("r-ball", "reward", "Pocket Party", "Glow Ball", None, 20, 6, [], [GAMES[1], GAMES[4]],
      "Watch 20 minutes on a participating channel in the following Categories: Chain Reactor II, Tower of Bagel", "watching"),
@@ -79,6 +85,7 @@ AVAILABLE = [
      "Watch 30 minutes of /juice_shop_live or /channel_without_roof during the finals to unlock the Golden Straw badge.", "skipped"),
     ("r-mystery", "reward", "Mystery Week", "Secret Sticker", None, 45, 5, [], [],
      "Watch 45 minutes somewhere on Twitch and see what happens.", "impossible"),
+    ("r-sub", "reward", "Pocket Party", "Great Glow Ball", None, 20, 6, [], [GAMES[1]], "Buy a sub to earn a Great Glow Ball", "paid"),
 ]
 WEIGHTS = {"watch": "WATCH", "claim": "CLAIM", "streak": "WATCH_STREAK", "raid": "RAID", "bets": "PREDICTION"}
 
@@ -387,6 +394,10 @@ class World:
         def picture(name):
             return f"/dropimg/{image_hash(name)}" if (self.config / "images/drops" / image_hash(name)).exists() else None
 
+        def check(key, required, ends_at):
+            return {"state": "ok", "reasons": [], "counts": None, "minutes": None, "required": required, "day": None, "days": None, "again": None,
+                    "fits": "yes", "start_by": round(ends_at - required * MINUTE), **CHECKS.get(key, {})}
+
         now, active = time.time(), []
         order = [s["channel"] for s in self.slots] + self.channels  # watched ones first
         for campaign, game, drops in CAMPAIGNS:
@@ -395,7 +406,7 @@ class World:
                 if name != "Lantern Hat":
                     active.append({"campaign": campaign, "game": game, "name": name, "required": required,
                                    "minutes": 22 if name == "Glowing Buoy" else None, "channel": channel.name,
-                                   "ends_at": self.now + (9 if game == GAMES[0] else 2) * DAY, "image": picture(name)})
+                                   "ends_at": self.now + (9 if game == GAMES[0] else 2) * DAY, "image": picture(name), "check": {**check("", required, self.now + (9 if game == GAMES[0] else 2) * DAY), "minutes": 22 if name == "Glowing Buoy" else None}})
         earned = [{"key": f"drop:{i}", "watched": [], "name": n, "campaign": None, "game": g, "at": self.now - (3 * HOUR if not i else i * 3.7 * DAY),
                    "kind": "drop", "claimed": True, "ends_at": None, "url": None, "image": picture(n)} for i, (n, g) in enumerate(EARNED)]
         earned[2:2] = [{"key": f"reward:{i}", "watched": [] if i else [{"channel": self.guests[1].name, "minutes": 41}, {"channel": self.guests[0].name, "minutes": 7}], "name": n, "campaign": c, "game": None, "at": self.now - 6 * DAY if not i else None, "kind": "reward",
@@ -412,12 +423,12 @@ class World:
 
         available = [{"id": key, "kind": kind, "campaign": c, "reward": r, "game": g, "required": m, "ends_at": self.now + d * DAY,
                       "channels": names, "categories": categories, "text": text, "image": picture(r),
-                      "followed": any(n in NAMES for n in names), "hunt": hunt(state)}
+                      "followed": any(n in NAMES for n in names), "hunt": hunt(state), "check": check(key, m, self.now + d * DAY)}
                      for key, kind, c, r, g, m, d, names, categories, text, state in AVAILABLE]
         games = [{"name": "Gravel Kings", "state": "open"}, {"name": "Rowing Simulator", "state": "nothing"},
                  {"name": "Miswritten Gaem", "state": "not_found"}]
         mc.write_json(str(self.config / "runtime/drops.json"),
-                      {"updated": now, "active": active, "available": available, "earned": earned, "games": games,
+                      {"updated": now, "twitch": {"at": round(now), "refused": False}, "active": active, "available": available, "earned": earned, "games": games,
                        "suggestions": {"state": "ok", "at": round(now - 12 * MINUTE), "games": ["Gravel Kings", GAMES[4], GAMES[1], "Lighthouse Tycoon", GAMES[6]]}})
 
     # --- The present ------------------------------------------------------

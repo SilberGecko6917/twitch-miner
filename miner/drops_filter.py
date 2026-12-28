@@ -54,8 +54,9 @@ _QUERY = """query DropsFilter($login: String!) {
     }
   }
 }"""
-# With images first. If Twitch refuses that, it goes on without: watching is more important.
-QUERIES = [_QUERY % ("", " benefitEdges { benefit { name imageAssetURL } }"), _QUERY % ("", "")]
+# With the link to the game account and images first. If Twitch refuses that, it goes on without: watching is more important.
+_BENEFITS = " benefitEdges { benefit { name imageAssetURL%s } }"
+QUERIES = [_QUERY % (" accountLinkURL self { isAccountConnected }", _BENEFITS % " distributionType"), _QUERY % ("", _BENEFITS % ""), _QUERY % ("", "")]
 
 _lock = threading.RLock()
 _order = {}             # channel -> position in the list
@@ -208,7 +209,8 @@ def _ask(self, login):
         if data:
             if number != _query:
                 _query = number
-                logger.warning("Drops filter: Twitch no longer knows one of the fields, drops have no images now")
+                logger.warning("Drops filter: Twitch no longer knows one of the fields, "
+                               + ("the panel cannot tell whether a game account is linked" if number == 1 else "drops have no images now"))
             campaigns = (data.get("channel") or {}).get("viewerDropCampaigns")
             return None if campaigns is None and response.get("errors") else campaigns or []
         if not (response or {}).get("errors"):
@@ -303,11 +305,19 @@ def unknown(name):
     return time.time() - _answered.get(name, 0) > OUTDATED
 
 
+def account(campaign):
+    """Where to link the game account if that is still missing, otherwise None. Badges and emotes stay on Twitch and need none."""
+    kinds = {((e or {}).get("benefit") or {}).get("distributionType") for d in campaign.get("timeBasedDrops") or [] for e in d.get("benefitEdges") or []}
+    url = campaign.get("accountLinkURL")
+    missing = (campaign.get("self") or {}).get("isAccountConnected") is False and not (kinds and kinds <= {"BADGE", "EMOTE"})
+    return url if missing and isinstance(url, str) and re.match(r"https://[^\s/]", url) else None
+
+
 def row(campaign, drops):
     """A campaign the way the drop hunter wants it. drops: the open ones, the shortest first."""
     benefit = ((drops[0].get("benefitEdges") or [{}])[0] or {}).get("benefit") or {}
     return {"id": campaign["id"], "campaign": campaign["name"], "reward": drops[0]["name"], "required": drops[0]["requiredMinutesWatched"],
-            "longest": drops[-1]["requiredMinutesWatched"],
+            "longest": drops[-1]["requiredMinutesWatched"], "account": account(campaign),
             "ends_at": round(max(parse_time(d["endAt"]).timestamp() for d in drops)), "picture": benefit.get("imageAssetURL")}
 
 

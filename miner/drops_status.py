@@ -4,7 +4,8 @@ Drops status: writes config/runtime/drops.json for the page "Drops" in the panel
 
 - active: drops to be had by watching on the followed live channels right now. The drops filter already knows.
 - available: rewards (reward campaigns) that only need watch time and are not completed yet, plus the campaigns
-  the drop hunter found for the games you chose. What the hunter does about each of them is in "hunt".
+  the drop hunter found for the games you chose. What the hunter does about each of them is in "hunt",
+  whether it can still be earned and what is in the way in "check" (drop_check.py).
 - earned: received drops and completed rewards from the inventory. Completed only means that you watched long
   enough. You pick up the code on Twitch yourself, and Twitch does not tell whether you already did.
 Rewards and inventory are loaded every REFRESH seconds at most. How far a drop is that is being watched comes
@@ -22,6 +23,7 @@ import textwrap
 import threading
 import time
 
+import drop_check
 import drops_filter
 import images
 import miner_config as mc
@@ -43,6 +45,8 @@ CATEGORIES = re.compile(r"categor(?:y|ies)(?:\s+include)?\s*:\s*([^\n]+)", re.I)
 # "Buy a sub to earn a Great Ball": the watch time only counts once the subscription is there. The name follows directly,
 # because one summary can describe several rewards
 PAID = r"\b(?:buy|purchase|gift)\b[^.\n]{0,60}?\bsub\w*[^.\n]{0,60}?\bto (?:earn|get|receive|unlock) (?:an? |the )?%s\b"
+# Evolving badges: the time only counts for the badge you have selected on Twitch
+CHOOSE = re.compile(r"\b(?:equip\w*|evolv\w*|evolutions?)\b", re.I)
 WARN = 6 * 3600  # seconds between two warnings that Twitch refuses the request for the session
 TRACE = 1_000_000  # bytes, after that the trace starts over and the old one is kept once
 # What twitch.tv itself asks for the progress of the drop on the channel you are watching
@@ -127,6 +131,7 @@ def offers(campaigns):
                 "reward": r.get("name") or c.get("name") or "Reward", "game": _game(c), "categories": categories,
                 "required": goal["minuteWatchedGoal"], "ends_at": end, "channels": channels_in(summary),
                 "paid": needs_sub(f"{summary}\n{c.get('instructions') or ''}", r.get("name")),
+                "choose": bool(CHOOSE.search(f"{summary}\n{c.get('instructions') or ''}")),
                 "text": textwrap.shorten(summary, 300, placeholder=" …"),
             })
     return rows
@@ -268,14 +273,24 @@ class DropsStatus:
         """What is not completed yet, first what can be had on channels of your own list."""
         own = {r["name"] for r in self.run.state.data["streamers"]}
         extra = self.hunter.campaigns() if self.hunter else []
+        paid = self.paid()
+        offers = [*self.open_offers(), *(o for o in self.offers if o["id"] in paid - self.completed() and (o["ends_at"] or 10**12) > time.time())]
         rows = [{"kind": "reward", **{k: o.get(k) for k in ("id", "campaign", "reward", "game", "categories", "required", "ends_at", "channels", "text")},
-                 "image": images.drop_image(o["picture"]), "followed": bool(own & set(o["channels"]))} for o in self.open_offers()]
+                 "image": images.drop_image(o["picture"]), "followed": bool(own & set(o["channels"])),
+                 "check": self.check(o, paid=o["id"] in paid)} for o in offers]
         rows += [{"kind": "campaign", **{k: c[k] for k in ("id", "campaign", "reward", "game", "categories", "required", "ends_at", "channels", "text")},
-                  "image": images.drop_image(c["picture"]), "followed": False} for c in extra]
+                  "image": images.drop_image(c["picture"]), "followed": False,
+                  "check": self.check(c, c.get("minutes"))} for c in extra]
         for row in rows:
             if self.hunter:
                 row["hunt"] = self.hunter.status(row["id"])
-        return sorted(rows, key=lambda r: (not r["followed"], r["ends_at"] or 10**12))
+                if row["id"] in paid and row["hunt"]["state"] not in ("skipped", "off"):
+                    row["hunt"] = {"state": "paid", "channel": None, "minutes": None, "until": None}
+        return sorted(rows, key=lambda r: (r["id"] in paid, not r["followed"], r["ends_at"] or 10**12))
+
+    def check(self, row, minutes=None, paid=False):
+        """Can it still be earned, and what is in the way? See drop_check.py."""
+        return drop_check.check(row, minutes, self.hunter.entry(row["id"]) if self.hunter else None, paid)
 
     def report(self, rows, had_stock):
         """Remembers when rewards showed up and reports new finds. In the very first run everything is old."""
@@ -314,6 +329,8 @@ class DropsStatus:
                         "minutes": drops_filter.progress(drop),  # None: Twitch does not tell
                         "channel": s.username, "ends_at": _unix(drop["endAt"]),
                         "image": images.drop_image(drop_picture(drop)),
+                        "check": self.check({"id": campaign["id"], "campaign": campaign["name"], "reward": drop["name"], "required": drop["requiredMinutesWatched"],
+                                             "ends_at": _unix(drop["endAt"]), "account": drops_filter.account(campaign)}, drops_filter.progress(drop)),
                     })
         return rows
 
@@ -322,7 +339,7 @@ class DropsStatus:
             top = [{**{k: e.get(k) for k in ("key", "name", "campaign", "game", "at", "kind", "claimed", "ends_at", "url")},
                     "watched": self.hunter.watched(e.get("campaign_id")) if self.hunter else [],
                     "image": images.drop_image(e["picture"])} for e in self.stock[:LIMIT]]
-            data = {"updated": self.updated, "active": self.active(miner), "available": self.available(), "earned": top,
+            data = {"updated": self.updated, "twitch": quests.answered(), "active": self.active(miner), "available": self.available(), "earned": top,
                     "games": self.hunter.games() if self.hunter else [],
                     "suggestions": self.hunter.suggestions() if self.hunter else None, "offers": self.offers, "stock": self.stock}
             if self.known is None:  # never loaded: the first run is still to come

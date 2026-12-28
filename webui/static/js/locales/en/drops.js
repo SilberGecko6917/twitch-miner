@@ -37,13 +37,31 @@ export default {
     added: 'Favorite', addedNow: { one: '{name} is now at the end of your favorites. Save to keep it.', other: '{count} channels are now at the end of your favorites. Save to keep them.' },
     skip: 'Skip', skipName: 'Skip {name}', again: 'Hunt again', againName: 'Hunt {name} again',
   },
+  // Can it still be earned, and what is in the way?
+  check: {
+    ok: 'Doable', tight: 'Getting tight', you: 'Your turn', unsure: 'Unclear', late: 'Out of time',
+    counts: 'Twitch is counting for “{name}” here right now.', minutes: '{minutes} of {required} minutes counted.', none: 'Twitch does not report any progress yet.',
+    days: '{day} of {days} days done, {minutes} of {required} minutes today.', dayDone: '{day} of {days} days done, finished for today.', again: 'It goes on: {when}.',
+    startBy: 'Still works out if it goes on by {when} at the latest.',
+    refused: 'Twitch currently refuses to say how far your rewards are. What you see here may be old.', answered: 'Last answer from Twitch about your rewards: {when}',
+    reason: {
+      late: 'There is not enough time left before the campaign ends.',
+      subscription: 'This takes a new or gifted subscription first. Watching alone is not enough.',
+      first: 'You have to complete another reward of this campaign first.',
+      choose: 'Open a channel that takes part and click on the drops below the chat. Under “swap”, select the badge that should evolve into “{name}”. Twitch only counts the time for that one.',
+      tried: { one: 'Twitch counted nothing on {count} channel. The badge is probably not selected.', other: 'Twitch counted nothing on {count} channels. The badge is probably not selected.' },
+      nothing: { one: 'The miner watched {count} channel, but Twitch counted nothing. Twitch does not say why.', other: 'The miner watched {count} channels, but Twitch counted nothing. Twitch does not say why.' },
+      account: 'Your game account is not linked to Twitch. Without that, the drop does not arrive in the game.',
+    },
+    link: 'Link account',
+  },
   hunt: {
     title: 'Drop hunter', text: 'Finds channels that take part in a campaign by itself, even if you do not follow them. It watches as a guest, without chat or bets, in one slot at most and only after open streaks.',
     enabled: { label: 'Hunt drops', hint: 'Steps in when none of your channels offers the drop.' },
     state: {
       watching: 'Running on {channel}', waiting: 'Comes next as soon as a slot is free for it', waitingFor: 'Starts as soon as {channel} is live and a slot is free', waitingAny: 'Starts as soon as one of the channels is live and a slot is free',
       searching: 'Looking for a live channel that takes part', paused: 'Did not work out, next try: {when}', pausedOnly: 'Did not work out, tries again later', resting: 'Everything is watched for now, goes on: {when}', skipped: 'Skipped',
-      off: 'The drop hunter is off', blocked: 'Needs “Collect drops” and the rule “Drops”', impossible: 'Twitch does not say where to get it', pending: 'Starts after saving',
+      paid: 'The miner waits until Twitch counts your subscription', off: 'The drop hunter is off', blocked: 'Needs “Collect drops” and the rule “Drops”', impossible: 'Twitch does not say where to get it', pending: 'Starts after saving',
     },
     games: {
       title: 'More games', text: 'For these games the miner hunts every drop you can get by watching, no matter on which channel.',

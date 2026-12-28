@@ -33,6 +33,7 @@ logger = logging.getLogger("TwitchChannelPointsMiner.quests")
 
 _answers = {}  # "account" or "channel" -> (when, groups)
 _warned = {}   # request -> when
+_refused = set()  # requests Twitch refused the last time
 
 
 def _count(value):
@@ -90,6 +91,8 @@ def _group(campaign, group, now):
                     "more": {k: v for k, v in group.items() if k not in KNOWN}, "progress": {k: v for k, v in own.items() if k not in KNOWN},
                     "criteria": {k: v for k, v in criteria.items() if k not in KNOWN}},
             "required": required, "minutes": minutes, "open": is_open, "status": status, "grants": grants,
+            "times": times, "whole": whole, "reset": _count(repeat.get("resetIntervalSeconds")) or 86400, "ends": ends if ends and ends > now else None,
+            "ready": own.get("hasPreconditionsMet") is not False,
             "again": again if again and again > now and not last else None,
             "games": {_fold(c.get(k)) for c in criteria.get("categories") or [] if isinstance(c, dict) for k in ("displayName", "name")} - {""}}
 
@@ -103,6 +106,10 @@ def parse(campaigns):
 def _ask(twitch, request, **variables):
     answer = twitch.post_gql_request({**request, "variables": variables}) or {}
     name = request["operationName"]
+    if answer.get("errors"):
+        _refused.add(name)
+    elif answer.get("data"):
+        _refused.discard(name)
     if answer.get("errors") and time.time() - _warned.get(name, 0) > WARN:
         _warned[name] = time.time()
         logger.warning(f"Quests: Twitch refuses {name}, the progress of some rewards is only estimated ({str(answer['errors'])[:200]})")
@@ -135,6 +142,12 @@ def rows():
     return [{**g, "open": True, "minutes": 0, "again": None} if g["again"] and g["again"] <= now else g for g in found.values()]
 
 
+def answered():
+    """When Twitch last named the progress of the rewards, and whether it refuses to right now."""
+    when = _answers.get("account", (0, None))[0]
+    return {"at": round(when) or None, "refused": ACCOUNT["operationName"] in _refused}
+
+
 def group(key):
     return next((g for g in rows() if g["id"] == key), None)
 
@@ -151,6 +164,12 @@ def current(campaign, title, reward, games):
     """The group that is filled by watching one of these games: the one that is furthest, None if there is none."""
     found = [g for g in groups(campaign, title, reward) if g["open"] and (not g["games"] or g["games"] & games)]
     return max(found, key=lambda g: (g["minutes"] / (g["required"] or 10**6), reward in g["names"]), default=None)
+
+
+def shown(campaign, title, reward):
+    """The group the panel shows for a reward: what can be filled goes first, then what is furthest."""
+    return max(groups(campaign, title, reward), default=None,
+               key=lambda g: (g["open"], g["again"] is not None, reward in g["names"], g["grants"], g["minutes"] / (g["required"] or 10**6) if g["minutes"] else 0))
 
 
 def finished(campaign, title, reward):

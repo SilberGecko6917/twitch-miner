@@ -15,9 +15,11 @@ SLOT = {"name": TEXT, "title": TEXT, "game": TEXT, "viewers": NUMBER, "since": N
 CHANNEL = {"name": TEXT, "online": bool, "points": NUMBER, "gained": NUMBER, "title": (TEXT, None), "game": (TEXT, None), "viewers": (*NUMBER, None), "history": dict,
            "watching": bool, "avatar": (TEXT, None), "streak": (dict, None)}
 STREAK = {"count": int, "state": TEXT, "bonus": (int, None), "missed": (int, None), "expires_at": (*NUMBER, None)}
-ACTIVE = {"campaign": TEXT, "game": (TEXT, None), "name": TEXT, "required": NUMBER, "minutes": (*NUMBER, None), "channel": TEXT, "ends_at": NUMBER, "image": (TEXT, None)}
+ACTIVE = {"campaign": TEXT, "game": (TEXT, None), "name": TEXT, "required": NUMBER, "minutes": (*NUMBER, None), "channel": TEXT, "ends_at": NUMBER, "image": (TEXT, None), "check": dict}
 AVAILABLE = {"id": TEXT, "kind": TEXT, "campaign": TEXT, "reward": TEXT, "game": (TEXT, None), "categories": list, "required": NUMBER, "ends_at": NUMBER, "channels": list,
-             "text": TEXT, "image": (TEXT, None), "followed": bool, "hunt": dict}
+             "text": TEXT, "image": (TEXT, None), "followed": bool, "hunt": dict, "check": dict}
+DROP_CHECK = {"state": TEXT, "reasons": list, "counts": (TEXT, None), "minutes": (int, None), "required": NUMBER, "day": (int, None), "days": (int, None),
+              "again": (int, None), "fits": (TEXT, None), "start_by": (int, None)}
 CHECK = {"key": TEXT, "state": TEXT, "since": (*NUMBER, None), "text": TEXT}
 HUNT = {"state": TEXT, "channel": (TEXT, None), "minutes": (int, None), "until": (*NUMBER, None)}
 EARNED = {"key": TEXT, "watched": list, "redeemed": bool, "name": TEXT, "campaign": (TEXT, None), "game": (TEXT, None), "at": (*NUMBER, None), "kind": TEXT, "claimed": (bool, None), "ends_at": (*NUMBER, None), "url": (TEXT, None), "image": (TEXT, None)}
@@ -92,7 +94,10 @@ for port, status in enumerate(("running", "loading", "login", "rejected", "pause
     if status == "running":
         assert len(z["slots"]) == 2 and z["slots"][0]["guest"] and len(z["streamers"]) == 45 and 10 < sum(s["online"] for s in z["streamers"]) < 20
         assert {s["name"] for s in z["streamers"] if s["watching"]} == {s["name"] for s in z["slots"] if not s["guest"]}
-        assert {a["hunt"]["state"] for a in d["available"]} == {"watching", "waiting", "searching", "paused", "skipped", "impossible"}
+        assert {a["hunt"]["state"] for a in d["available"]} == {"watching", "waiting", "searching", "paused", "skipped", "impossible", "paid"}
+        for row in [*d["active"], *d["available"]]:
+            shape(row["check"], DROP_CHECK)
+        assert {r["key"] for a in d["available"] for r in a["check"]["reasons"]} == {"choose", "account", "nothing", "subscription"} and d["twitch"]["at"]
         assert {g["state"] for g in d["games"]} == {"open", "nothing", "not_found"} and {e["kind"] for e in d["earned"]} == {"drop", "reward"}
         assert d["suggestions"]["state"] == "ok" and d["suggestions"]["games"] and any(e["watched"] for e in d["earned"])
         streaks = [s["streak"] for s in z["streamers"]]

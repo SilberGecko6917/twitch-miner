@@ -232,14 +232,14 @@ assert stranger.get("/avatar/a").status_code == 401 and stranger.get("/dropimg/"
 ok("images only for those who are signed in, only with a valid name and content")
 
 # --- Drops ----------------------------------------------------------------
-assert get("/api/drops") == {"updated": None, "active": [], "available": [], "earned": [], "suggestions": None, "games": [{"name": "Chess", "state": "unknown"}, {"name": "Sims", "state": "unknown"}]}
+assert get("/api/drops") == {"updated": None, "twitch": None, "active": [], "available": [], "earned": [], "suggestions": None, "games": [{"name": "Chess", "state": "unknown"}, {"name": "Sims", "state": "unknown"}]}
 busy = {"state": "watching", "channel": "visitor", "minutes": 7, "until": None}
 mc.write_json(str(panel.DROPS), {
     "updated": 5, "active": [{"ends_at": now - 1}, {"ends_at": now + 60}],
     "available": [{"id": "x", "ends_at": None, "hunt": busy}, {"ends_at": 1}, {"id": "skipped", "hunt": busy}, {"id": "back", "hunt": {**busy, "state": "skipped"}}, {"campaign": "from an older version"}],
     "earned": [{"name": str(i), "kind": "belohnung" if i else "drop"} for i in range(80)], "stock": [{"secret": 1}], "suggestions": {"state": "ok"}, "games": [{"name": "chess", "state": "open"}]})
 d = get("/api/drops")
-assert set(d) == {"updated", "active", "available", "earned", "games", "suggestions"} and d["suggestions"] is None and len(d["active"]) == 1 and len(d["earned"]) == 60
+assert set(d) == {"updated", "twitch", "active", "available", "earned", "games", "suggestions"} and d["suggestions"] is None and len(d["active"]) == 1 and len(d["earned"]) == 60
 assert [r["hunt"]["state"] for r in d["available"]] == ["watching", "skipped", "searching", "searching"] and d["available"][0]["hunt"] == busy
 assert d["available"][3]["id"] is None and d["available"][3]["categories"] == [] and [e["kind"] for e in d["earned"][:2]] == ["drop", "reward"]
 assert d["games"] == [{"name": "Chess", "state": "open"}, {"name": "Sims", "state": "unknown"}]

@@ -37,13 +37,31 @@ export default {
     added: 'Favorit', addedNow: { one: '{name} steht am Ende deiner Favoriten. Jetzt noch speichern.', other: '{count} Kanäle stehen am Ende deiner Favoriten. Jetzt noch speichern.' },
     skip: 'Überspringen', skipName: '{name} überspringen', again: 'Wieder jagen', againName: '{name} wieder jagen',
   },
+  // Can it still be earned, and what is in the way?
+  check: {
+    ok: 'Machbar', tight: 'Wird knapp', you: 'Du bist dran', unsure: 'Unklar', late: 'Nicht mehr zu schaffen',
+    counts: 'Twitch zählt hier gerade für „{name}“.', minutes: '{minutes} von {required} Minuten gezählt.', none: 'Twitch nennt noch keinen Stand.',
+    days: '{day} von {days} Tagen geschafft, heute {minutes} von {required} Minuten.', dayDone: '{day} von {days} Tagen geschafft, für heute fertig.', again: 'Weiter geht es: {when}.',
+    startBy: 'Damit es noch klappt, muss es spätestens dann weitergehen: {when}.',
+    refused: 'Twitch verweigert gerade die Auskunft, wie weit deine Belohnungen sind. Die Angaben hier können alt sein.', answered: 'Letzte Auskunft von Twitch zu deinen Belohnungen: {when}',
+    reason: {
+      late: 'Bis zum Ende der Aktion reicht die Zeit nicht mehr.',
+      subscription: 'Dafür brauchst du erst ein neues oder verschenktes Abo. Nur mit Zuschauen geht es nicht.',
+      first: 'Vorher musst du erst eine andere Belohnung dieser Aktion schaffen.',
+      choose: 'Öffne einen Kanal, der mitmacht, und klick unter dem Chat auf die Drops. Wähl dort bei „tauschen“ das Abzeichen aus, das sich zu „{name}“ entwickeln soll. Nur dafür zählt Twitch die Zeit.',
+      tried: { one: 'Auf {count} Kanal hat Twitch nichts gezählt. Wahrscheinlich ist das Abzeichen nicht ausgewählt.', other: 'Auf {count} Kanälen hat Twitch nichts gezählt. Wahrscheinlich ist das Abzeichen nicht ausgewählt.' },
+      nothing: { one: 'Der Miner hat auf {count} Kanal zugeschaut, aber Twitch hat nichts gezählt. Den Grund nennt Twitch nicht.', other: 'Der Miner hat auf {count} Kanälen zugeschaut, aber Twitch hat nichts gezählt. Den Grund nennt Twitch nicht.' },
+      account: 'Dein Spielkonto ist nicht mit Twitch verknüpft. Ohne das kommt der Drop nicht im Spiel an.',
+    },
+    link: 'Konto verknüpfen',
+  },
   hunt: {
     title: 'Drop-Jäger', text: 'Sucht selbst Kanäle, die bei einer Aktion mitmachen, auch wenn du ihnen nicht folgst. Er schaut als Gast, ohne Chat und ohne Wetten, auf höchstens einem Platz und erst nach offenen Streaks.',
     enabled: { label: 'Drops jagen', hint: 'Springt ein, wenn keiner deiner Kanäle den Drop bietet.' },
     state: {
       watching: 'Läuft auf {channel}', waiting: 'Kommt dran, sobald ein Platz dafür frei ist', waitingFor: 'Kommt dran, sobald {channel} live und ein Platz frei ist', waitingAny: 'Kommt dran, sobald einer der Kanäle live und ein Platz frei ist',
       searching: 'Sucht einen passenden Live-Kanal', paused: 'Hat nicht geklappt, nächster Versuch: {when}', pausedOnly: 'Hat nicht geklappt, macht später weiter', resting: 'Gerade ist alles geschaut, weiter geht es: {when}', skipped: 'Wird übersprungen',
-      off: 'Der Drop-Jäger ist aus', blocked: 'Geht erst mit „Drops sammeln“ und der Regel „Drops“', impossible: 'Twitch sagt nicht, wo es das gibt', pending: 'Geht nach dem Speichern los',
+      paid: 'Der Miner wartet, bis Twitch dein Abo zählt', off: 'Der Drop-Jäger ist aus', blocked: 'Geht erst mit „Drops sammeln“ und der Regel „Drops“', impossible: 'Twitch sagt nicht, wo es das gibt', pending: 'Geht nach dem Speichern los',
     },
     games: {
       title: 'Weitere Spiele', text: 'Für diese Spiele jagt der Miner alle Drops, die es fürs Zuschauen gibt, egal auf welchem Kanal.',
