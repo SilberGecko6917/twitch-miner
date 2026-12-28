@@ -15,7 +15,7 @@ const L = { entries: [], last: 0, until: 0, kind: 'main', search: '', open: new 
 const CHANNEL = [
   /username=(\w+),/, /(?:^|: |→ |for |from )(\w+) \([\d.]+[kMB]? points\)/, /^\S+ at #?(\w+) wrote: /,
   /^Drop hunter: watching (\w+) for /, /^Drop hunter: (\w+) (?:is offline|now streams|does not take)/, /^Drop hunter: .*(?:playback of| minutes on) (\w+), /s,
-  /^(\w+): Twitch does not hand out/, /^Stream playback of (\w+) recovered/, /^Channel (?:removed|active again): (\w+)$/, /^Channel renamed: \w+ is now (\w+)$/,
+  /^(\w+): Twitch does not hand out/, /^Stream playback of (\w+) recovered/, /^Streak of (\w+) /, /^Channel (?:removed|active again): (\w+)$/, /^Channel renamed: \w+ is now (\w+)$/,
 ];
 const channelOf = (msg) => { for (const re of CHANNEL) { const m = re.exec(msg); if (m) return m[1]; } return null; };
 /** Event → [color, icon, shape]. Only the highlights get a shape, everything else stays a small circle. */
@@ -31,7 +31,7 @@ const LINES = [
   [/^(BET|Bet won't)|Reason: (PREDICTION|REFUND)\.$/, 'bets', 'casino'],
   [/^Drop hunter: watching/, 'drop', 'visibility'], [/^Drop hunter: .*pausing for/s, 'drop', 'pause'], [/^Drop hunter: .*(looking for|trying) another channel$/s, 'drop', 'search'],
   [/^(Watch-time drop found|Watchtime-Drop gefunden)/, 'drop', 'redeem'], [/\b([Ii]mages?|Bilder)\b/, 'quiet', 'image'], [/^(Drops?|Reward)\b/, 'quiet', 'redeem'],
-  [/^Streaks?\b/, 'quiet', 'local_fire_department'],
+  [/^Streak of \S+ saved/, 'streak', 'local_fire_department', 'sunny'], [/^Streaks?\b/, 'quiet', 'local_fire_department'],
   [/^Connection to Twitch dropped/, 'quiet', 'sync'], [/^Connection to Twitch|WebSocket|GQLOperations/, 'quiet', 'cloud_off'],
   [/^Twitch rejects the login|enter this code/, 'quiet', 'key'], [/: (message not sent|Nachricht nicht verschickt)/, 'quiet', 'notifications'],
   [/^(New channel|Neuer Kanal|Channel active again|Kanal wieder aktiv): /, 'quiet', 'add'], [/^(Channel removed|Kanal entfernt): /, 'quiet', 'close'], [/^(Channel renamed|Kanal umbenannt): /, 'quiet', 'edit'], [/^(Channel|Kanal) \S+ (does not exist|gibt es nicht)/, 'quiet', 'block'],

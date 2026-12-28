@@ -13,7 +13,7 @@ export default {
     follow_raid: { label: 'Follow raids', hint: 'Takes part in raids and gets bonus points for it.' },
     claim_drops: { label: 'Collect drops', hint: 'Watches campaigns and claims finished drops.' },
     claim_moments: { label: 'Collect Moments', hint: 'Collects Twitch Moments automatically.' },
-    watch_streak: { label: 'Keep watch streaks', hint: 'Prefers channels where a streak bonus is still open.' },
+    watch_streak: { label: 'Keep watch streaks', hint: 'Prefers channels where a streak bonus is still open, and makes up for missed streams with a clip or the video.' },
     community_goals: { label: 'Support community goals', hint: 'Spends your points on goals of the channel.' },
   },
   chat: { label: 'Join the chat', hint: 'You then appear in the list of viewers.', ONLINE: 'When the channel is live', ALWAYS: 'Always', OFFLINE: 'Only when it is offline', NEVER: 'Never' },

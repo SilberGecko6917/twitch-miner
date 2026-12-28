@@ -13,7 +13,7 @@ export default {
     follow_raid: { label: 'Raids folgen', hint: 'Nimmt an Raids teil und bekommt dafür Bonuspunkte.' },
     claim_drops: { label: 'Drops sammeln', hint: 'Schaut Kampagnen und löst fertige Drops ein.' },
     claim_moments: { label: 'Moments sammeln', hint: 'Sammelt Twitch Moments automatisch ein.' },
-    watch_streak: { label: 'Watch-Streaks sichern', hint: 'Bevorzugt Kanäle, bei denen ein Streak-Bonus offen ist.' },
+    watch_streak: { label: 'Watch-Streaks sichern', hint: 'Bevorzugt Kanäle, bei denen ein Streak-Bonus offen ist, und holt verpasste Streams mit einem Clip oder dem Video nach.' },
     community_goals: { label: 'Community-Ziele unterstützen', hint: 'Gibt eigene Punkte für Ziele des Kanals aus.' },
   },
   chat: { label: 'Chat beitreten', hint: 'Man erscheint dann in der Zuschauerliste.', ONLINE: 'Wenn der Kanal live ist', ALWAYS: 'Immer', OFFLINE: 'Nur wenn er offline ist', NEVER: 'Nie' },
