@@ -51,15 +51,28 @@ export default {
       open: 'Campaign running', nothing: 'No campaign right now', not_found: 'Not found', unknown: 'Not checked yet', pending: 'New',
       notFoundHint: 'Twitch does not know a game with this name. Write it exactly as it appears there.',
     },
+    suggest: {
+      title: 'Suggest games', hint: 'About once an hour the miner asks Twitch which of the most watched games have drops right now. Only games you add are hunted.',
+      label: 'Games with a running drop campaign', add: 'Add {name}', more: { one: 'Show one more', other: 'Show {count} more' },
+      found: 'These games have drops right now. As of {time}', nothing: 'No other games have drops right now. As of {time}', waiting: 'The miner is about to ask Twitch.', pending: 'The suggestions come after saving.',
+      failed: 'Twitch did not send a list. The miner tries again later.',
+    },
+    languages: {
+      title: 'Preferred languages', text: 'If several channels fit equally well, the drop hunter takes the language at the top first. Other languages come after these.',
+      add: 'Add a language', up: 'Move {name} up', remove: 'Remove {name}',
+    },
   },
 
   // Codes to pick up and what is already there
   codes: {
     title: 'Done, code still to pick up', text: 'First click “Claim” in your inventory on Twitch, then enter the code on the redemption page. The panel cannot see whether you have already done that.',
     done: 'Finished since {date}', redeem: 'Go to redemption page', inventory: 'Open inventory on Twitch',
+    mark: 'Mark as redeemed', markName: 'Mark {name} as redeemed', marked: '{name} is marked as redeemed.', undo: 'Undo',
+    unmark: 'Still open', unmarkName: '{name} is not redeemed yet', unmarked: '{name} is back with the open codes.',
+    watched: 'Watched on {channels}', watchedFor: '{channel} ({time})',
   },
   earned: {
-    title: 'Already collected', text: 'The miner claims finished drops by itself.', week: 'Last 7 days', noDate: 'No date', deadline: 'Deadline is over',
+    title: 'Already collected', text: 'The miner claims finished drops by itself.', week: 'Last 7 days', noDate: 'No date', deadline: 'Deadline is over', redeemed: 'Redeemed',
     search: 'Search drop or game', allGames: 'All games', game: 'Game', filter: 'Filter by game', noMatch: 'No drop matches that.',
     empty: { title: 'Nothing collected yet', text: 'The miner picks up finished drops by itself. Then they appear here.' },
   },

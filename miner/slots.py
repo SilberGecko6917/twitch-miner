@@ -16,8 +16,10 @@ from pathlib import Path
 import drops_filter
 import hls_playback
 import miner_config as mc
+import streak_counts
 from hls_playback import HLSPlayback
 from TwitchChannelPointsMiner.classes.Settings import Priority
+from TwitchChannelPointsMiner.classes.Twitch import Twitch
 from TwitchChannelPointsMiner.classes.entities.Streamer import Streamer
 
 FILE = Path(__file__).resolve().parent / "config" / "runtime" / "slots.json"
@@ -71,6 +73,24 @@ def streak_open(s):
     )
 
 
+def streak_order(streamers, positions):
+    """Channels whose streak is about to be lost come first, for Priority.STREAK in Twitch.py and in selection().
+
+    First those with an end, the earliest one in front, then those that only missed a stream. The longer streak
+    wins a tie. Everything else, also what is not known yet, stays in the order of the list.
+    """
+    now = time.time()
+
+    def rank(i):
+        streak = streak_counts.get(streamers[i].username) or {}
+        count, missed, end = streak.get("count") or 0, streak.get("missed") or 0, streak.get("expires_at")
+        if not count or end and end <= now or not end and not missed:  # past its end: lost, or an old answer
+            return 2, 0, 0
+        return (0, end, -count) if end else (1, 0, -count)
+
+    return sorted(positions, key=rank)
+
+
 def available(streamers):
     """Positions of all channels that can be watched, as in send_minute_watched_events."""
     return [i for i in range(len(streamers)) if streamers[i].is_online is True
@@ -93,7 +113,7 @@ def selection(streamers, rules):
             fitting = sorted(regular, key=lambda i: streamers[i].channel_points,
                              reverse=rule == Priority.POINTS_DESCENDING)
         elif rule == Priority.STREAK:
-            fitting = [i for i in regular if streak_open(streamers[i])]
+            fitting = streak_order(streamers, [i for i in regular if streak_open(streamers[i])])
         elif rule == Priority.DROPS:
             fitting = [i for i in live if streamers[i].drops_condition() is True]
         elif rule == Priority.SUBSCRIBED:
@@ -217,3 +237,4 @@ def update_history(self, reason_code, earned, counter=1):
 
 
 HLSPlayback.watch, Streamer.update_history = watch, update_history
+Twitch.streak_order = staticmethod(streak_order)

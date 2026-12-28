@@ -218,7 +218,8 @@ assert status.load_inventory(net)
 status.write(miner)
 d = mc.read_json(str(run.RUNTIME / "drops.json"))
 assert [(e["name"], e["kind"]) for e in d["earned"]] == [("Find 2", "drop"), ("Free music", "reward"), ("Find 1", "drop")], d["earned"]
-assert set(d["earned"][0]) == {"name", "campaign", "game", "at", "kind", "claimed", "ends_at", "url", "image"}
+assert set(d["earned"][0]) == {"key", "watched", "name", "campaign", "game", "at", "kind", "claimed", "ends_at", "url", "image"}
+assert d["suggestions"] is None and all(e["watched"] == [] for e in d["earned"])
 assert d["earned"][1]["ends_at"] == 1798761600 and d["earned"][0]["ends_at"] is None
 assert d["earned"][0]["claimed"] is True and d["earned"][1]["claimed"] is None
 assert d["earned"][0]["at"] == 1797760800 and d["earned"][1]["at"] is None and d["earned"][1]["campaign"] == "Summer Event"

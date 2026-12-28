@@ -395,9 +395,9 @@ class World:
                     active.append({"campaign": campaign, "game": game, "name": name, "required": required,
                                    "minutes": 22 if name == "Glowing Buoy" else None, "channel": channel.name,
                                    "ends_at": self.now + (9 if game == GAMES[0] else 2) * DAY, "image": picture(name)})
-        earned = [{"name": n, "campaign": None, "game": g, "at": self.now - (3 * HOUR if not i else i * 3.7 * DAY),
+        earned = [{"key": f"drop:{i}", "watched": [], "name": n, "campaign": None, "game": g, "at": self.now - (3 * HOUR if not i else i * 3.7 * DAY),
                    "kind": "drop", "claimed": True, "ends_at": None, "url": None, "image": picture(n)} for i, (n, g) in enumerate(EARNED)]
-        earned[2:2] = [{"name": n, "campaign": c, "game": None, "at": self.now - 6 * DAY if not i else None, "kind": "reward",
+        earned[2:2] = [{"key": f"reward:{i}", "watched": [] if i else [{"channel": self.guests[1].name, "minutes": 41}, {"channel": self.guests[0].name, "minutes": 7}], "name": n, "campaign": c, "game": None, "at": self.now - 6 * DAY if not i else None, "kind": "reward",
                         "claimed": None, "ends_at": self.now + (20 if not i else -3) * DAY, "url": "https://example.com/redeem", "image": picture(n)} for i, (n, c) in enumerate(REWARDS)]
         guest = next((s for s in self.slots if s.get("guest")), None)
 
@@ -416,7 +416,8 @@ class World:
         games = [{"name": "Gravel Kings", "state": "open"}, {"name": "Rowing Simulator", "state": "nothing"},
                  {"name": "Miswritten Gaem", "state": "not_found"}]
         mc.write_json(str(self.config / "runtime/drops.json"),
-                      {"updated": now, "active": active, "available": available, "earned": earned, "games": games})
+                      {"updated": now, "active": active, "available": available, "earned": earned, "games": games,
+                       "suggestions": {"state": "ok", "at": round(now - 12 * MINUTE), "games": ["Gravel Kings", GAMES[4], GAMES[1], "Lighthouse Tycoon", GAMES[6]]}})
 
     # --- The present ------------------------------------------------------
     def go_live(self):
@@ -640,7 +641,7 @@ def demo_settings(mc, language):
     settings["streamers"][1]["overrides"] = {"make_predictions": False, "chat": "NEVER"}
     settings["streamers"][4]["overrides"] = {"bet": {"max_points": 5000, "strategy": "HIGH_ODDS"}}
     settings["notifications"]["discord"].update(enabled=True, webhook_api="https://example.com/demo")
-    settings["hunt"].update(games=["Gravel Kings", "Rowing Simulator", "Miswritten Gaem"], skip=["r-straw"])
+    settings["hunt"].update(games=["Gravel Kings", "Rowing Simulator", "Miswritten Gaem"], skip=["r-straw"], suggest=True)
     settings["appearance"]["language"] = language
     settings, errors = mc.validate(settings)
     assert not errors, errors

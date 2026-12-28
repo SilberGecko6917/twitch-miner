@@ -8,6 +8,7 @@ import drops_filter
 import hls_playback
 import slots
 import miner_config as mc
+import streak_counts
 from hls_playback import HLSPlayback
 from TwitchChannelPointsMiner.classes.Chat import ChatPresence
 from TwitchChannelPointsMiner.classes.Settings import Priority, Settings
@@ -67,6 +68,8 @@ for number in range(600):
         s.online_at = rng.choice([0, 1, time.time() - 5])
         s.stream.campaigns_ids = ["c"] if rng.random() < .3 else []
         s.activeMultipliers = [{"factor": rng.random()}] if rng.random() < .3 else None
+        streak_counts._counts[s.username] = rng.choice([{}, {"count": rng.randrange(3), "missed": rng.choice([None, 0, 1]),
+                                                             "expires_at": rng.choice([None, time.time() + rng.randrange(-9, 90) * 60])}])
         if rng.random() < .15:  # playback refused, the channel sits out
             hls_playback._trouble[s.username] = {"stream": "s1", "since": 0, "last": 0, "until": time.time() + 900}
     if streamers and rng.random() < .5:  # the last one is a guest of the drop hunter
@@ -101,6 +104,24 @@ drops_filter.hunter = None
 ok("600 random situations: same choice as the real loop, all reasons occur, guests only through the rule DROPS")
 HLSPlayback.watch = original
 hls_playback._trouble.clear()
+
+streak_counts._counts.clear()
+
+# --- Streaks at risk ------------------------------------------------------
+drops_filter._with_drops.clear(), drops_filter._campaigns.clear()
+later = time.time()
+streaks = {"unknown": None, "safe": {"count": 90}, "missed": {"count": 3, "missed": 1}, "longer": {"count": 8, "missed": 1}, "late": {"count": 50, "missed": 1, "expires_at": later + 7200},
+           "soon": {"count": 2, "expires_at": later + 600}, "tie": {"count": 9, "expires_at": later + 600}, "lost": {"count": 5, "missed": 2, "expires_at": later - 60}, "none": {"count": 0, "missed": 1}}
+streak_counts._counts.update({n: s for n, s in streaks.items() if s})
+row = [channel(n) for n in streaks]
+for s in row:
+    s.stream.watch_streak_missing = True
+names = lambda positions: [row[i].username for i in positions]
+assert names(slots.streak_order(row, range(len(row)))) == ["tie", "soon", "late", "longer", "missed", "unknown", "safe", "lost", "none"]
+assert names(slots.selection(row, [Priority.STREAK])) == ["tie", "soon"]
+streak_counts._counts.clear()
+assert names(slots.streak_order(row, range(len(row)))) == list(streaks), "nothing known: the order of the list"
+ok("streaks about to be lost come first, then those with a missed stream, everything else in the order of the list")
 
 # --- Rows for the panel ---------------------------------------------------
 CLOCK = [real_time()]

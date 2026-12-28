@@ -45,7 +45,9 @@ INITIAL_PASSWORD = CONFIG / "initial_password.txt"
 TEMPLATE = Path(__file__).with_name("template.json")
 STATE, EVENTS = CONFIG / "runtime/state.json", CONFIG / "runtime/events.jsonl"
 SESSIONS, DROPS = CONFIG / "runtime/sessions.json", CONFIG / "runtime/drops.json"
+REDEEMED = CONFIG / "redeemed.json"  # keys of the rewards whose code has been redeemed
 AVATARS, DROP_IMAGES = CONFIG / "images/avatars", CONFIG / "images/drops"
+REDEEMED_MOST = 500
 UPTIME_GAP = 15 * 60  # how long the miner may be away without the uptime starting over
 
 write_lock = threading.Lock()
@@ -463,10 +465,26 @@ def drops():
 
     available = [{"id": None, "kind": "reward", "categories": [], **r, "hunt": hunt(r)} for r in current("available")]
     earned = [{**r, "kind": "reward" if r.get("kind") == "belohnung" else r.get("kind")} for r in data.get("earned", [])]
+    redeemed = set(mc.read_json(REDEEMED, []) or [])
+    earned = [{"key": None, "watched": [], **r, "redeemed": r.get("key") in redeemed} for r in earned]
     known = {g["name"].casefold(): g for g in data.get("games", [])}
     games = [known.get(g.casefold()) or {"name": g, "state": "unknown"} for g in wish["games"]]
     return jsonify(updated=data.get("updated"), active=current("active"), available=available, earned=earned[:60],
+                   suggestions=data.get("suggestions") if wish["suggest"] else None,
                    games=[{**g, "name": name} for g, name in zip(games, wish["games"])])
+
+
+@app.post("/api/drops/redeemed")
+def redeemed():
+    """Twitch does not tell whether a code has been redeemed, so it can be ticked off by hand."""
+    entry = body()
+    key, done = entry.get("key"), entry.get("redeemed")
+    if not isinstance(key, str) or not key.startswith("reward:") or len(key) > 200 or not isinstance(done, bool):
+        abort(400)
+    with write_lock:
+        keys = [k for k in mc.read_json(REDEEMED, []) or [] if k != key] + [key] * done
+        mc.write_json(str(REDEEMED), keys[-REDEEMED_MOST:])
+    return jsonify(ok=True)
 
 
 # --- Images -----------------------------------------------------------------
