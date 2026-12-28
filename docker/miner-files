@@ -1,0 +1,11 @@
+.dockerignore
+Dockerfile
+docker-compose.yml
+docker/entrypoint.sh
+miner
+patches
+requirements.txt
+upstream
+webui/discord_card.py
+webui/messages.py
+webui/miner_config.py

@@ -64,5 +64,16 @@ export default {
   other: {
     title: 'Sonstiges', disable_at_in_nickname: { label: 'Erwähnungen ohne @ erkennen', hint: 'Meldet auch, wenn im Chat nur dein Name fällt.' }, disable_ssl_cert_verification: { label: 'Zertifikatsprüfung abschalten', hint: 'Unsicher. Nur bei SSL-Fehlern verwenden.' },
   },
-  about: { title: 'Über', version: 'Miner-Version', channels: 'Kanäle', uptime: 'Laufzeit ohne Pause', notRunning: 'Läuft gerade nicht', started: 'Letzter Start', unknown: 'Unbekannt' },
+  update: {
+    available: 'Update verfügbar', action: 'Aktualisieren', details: 'Details', how: 'So geht’s', later: 'Später', show: { one: '{count} Neuerung', other: '{count} Neuerungen' },
+    changes: { one: '{count} Neuerung.', other: '{count} Neuerungen.' }, restart: 'Der Miner startet dabei einmal neu und lädt danach alle Kanäle. Punkte und Laufzeit bleiben erhalten.', keepsRunning: 'Der Miner läuft dabei weiter, nur das Panel startet kurz neu.',
+    howTitle: 'So aktualisierst du', byHand: 'Oder von Hand', command: 'Führe das auf dem Server im Ordner des Miners aus:', copy: 'Befehl kopieren', copied: 'Befehl kopiert.', copyFailed: 'Kopieren ging nicht. Bitte abtippen.',
+    buttonHint: 'Lieber mit einem Knopf hier im Panel? Den schaltest du auf dem Server einmalig ein:',
+    news: 'Was ist neu?', more: { one: 'und {count} weitere', other: 'und {count} weitere' }, github: 'Auf GitHub ansehen',
+    running: { title: 'Update läuft', text: 'Das dauert meist ein paar Minuten. Das Panel ist zwischendurch kurz weg und lädt sich danach selbst neu.' },
+    failed: { title: 'Das Update hat nicht geklappt', short: 'Die bisherige Version läuft weiter.', text: 'Das Update hat nicht geklappt, die bisherige Version läuft weiter. Der Server meldet:' },
+    stuck: { title: 'Der Server reagiert nicht auf das Update', short: 'Starte es dort von Hand.', text: 'Der Server hat auf den Knopf nicht reagiert. Starte das Update dort von Hand.' },
+    current: 'Aktuell, geprüft {ago}', unknown: 'Noch nicht geprüft', done: 'Update installiert.',
+  },
+  about: { title: 'Über', update: 'Update', version: 'Miner-Version', channels: 'Kanäle', uptime: 'Laufzeit ohne Pause', notRunning: 'Läuft gerade nicht', started: 'Letzter Start', unknown: 'Unbekannt' },
 };

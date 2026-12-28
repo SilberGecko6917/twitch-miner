@@ -6,6 +6,9 @@
 !requirements.txt
 !upstream
 !webui
+!.git/HEAD
+!.git/packed-refs
+!.git/refs/heads
 upstream/.git
 upstream/.github
 upstream/.vscode

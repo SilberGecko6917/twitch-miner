@@ -62,6 +62,8 @@ TEXTS = {
     "service_limit": ("Zu viele Nachrichten in kurzer Zeit. Bitte später noch einmal versuchen.",
                       "Too many messages in a short time. Please try again later."),
     "service_error": ("Der Dienst meldet einen Fehler ({status}).", "The service reports an error ({status})."),
+    # --- Updates ---
+    "no_update": ("Gerade lässt sich kein Update starten. Bitte die Seite neu laden.", "No update can be started right now. Please reload the page."),
     # --- State of the miner ---
     "nothing_saved": ("Noch keine Einstellungen gespeichert.", "No settings saved yet."),
     "settings_corrupt": ("settings.json war beschädigt und liegt jetzt als config/{file} daneben. "

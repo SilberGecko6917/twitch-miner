@@ -29,6 +29,7 @@ The panel is plain HTML, CSS and JavaScript modules in `webui/static`, without a
 | `charts.js` | Source bar, points per day, points history, tables. |
 | `browser-alerts.js` | Notifications of this browser while the panel is open. Asks `/api/events` by itself, also in the background, the choice is in `pref()`. |
 | `channel-sheet.js` | Details of a channel, also the history card on the overview. |
+| `update.js` | A newer version on GitHub: banner on the overview, sheet with the news, reload after an update. Backend: `webui/updates.py`. Files that make the miner restart are listed in `docker/miner-files`. |
 | `navigation.js` | `jumpTo()` a part of a page, `listDetail()` for pages with a list on the left. |
 | `pages/*.js` | One file per page. |
 | `locales/<language>/<area>.js` | Texts. |
@@ -118,7 +119,7 @@ The marks in the points history belong to groups (`GROUPS` in `charts.js`). `mar
 
 ## Checking
 
-- `python3 tools/demo.py --port 9443 --http` starts the panel with made-up data. `--status running|loading|login|rejected|paused|error|offline|empty`, `--lang de|en`, `--password`.
+- `python3 tools/demo.py --port 9443 --http` starts the panel with made-up data. `--status running|loading|login|rejected|paused|error|offline|empty`, `--lang de|en`, `--password`, `--update panel|miner|button|running|failed|stuck`.
 - Look at every change in both languages, light and dark, at 360, 390, 768, 1280 and 1680px. German is usually longer.
 
 ## Old and new names

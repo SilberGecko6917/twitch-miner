@@ -38,7 +38,11 @@ main { min-width: 0; padding: 0 var(--gutter) calc(var(--nav-bottom) + 32px); ma
 .banner { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: var(--r-xl); background: var(--md-surface-container-high); } .banner > div { flex: 1; min-width: 0; } .banner > .loader { flex: none; } .banner b { font: var(--title-m); } .banner .wave { margin-top: 10px; }
 .banner.banner-primary { background: var(--md-primary-container); color: var(--md-on-primary-container); } .banner.banner-primary a:not(.btn) { color: inherit; font-weight: 600; } .banner.banner-error { background: var(--md-error-container); color: var(--md-on-error-container); }
 .code { display: block; margin-top: 8px; font: 600 2.25rem/2.75rem var(--font); letter-spacing: .12em; user-select: all; }
-@media (width < 600px) { .banner:has(> .btn:not(.icon-only)) { flex-wrap: wrap; } .banner > .btn:not(.icon-only) { width: 100%; } }
+.banner-primary > .btn-text, .banner-error > .btn-text { --btn-fg: currentColor; color: inherit; }
+/* Update: command and list in the sheet (update.js) */
+.update-command { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 16px; border-radius: var(--r-m); background: var(--md-surface-container-highest); } .update-command code { user-select: all; }
+.update-news { display: grid; gap: 8px; padding-left: 20px; list-style: disc; } .update-output { margin-top: 8px; font: var(--body-s); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (width < 600px) { .banner:has(> .btn:not(.icon-only)) { flex-wrap: wrap; } .banner > .btn:not(.icon-only) { width: 100%; } .banner > .btn.btn-text:not(.icon-only) { flex: 1; width: auto; } .banner:has(> .btn-text) > div { flex: 1 0 calc(100% - 60px); } }
 
 /* Save bar: a floating toolbar */
 .save-bar { position: fixed; z-index: 15; bottom: calc(var(--nav-bottom) + 16px); left: calc(50% + var(--nav-left) / 2); translate: -50% 0; display: flex; align-items: center; gap: 4px; height: 64px; padding: 0 12px 0 24px; border-radius: 32px; background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--shadow-3); font: var(--label-l); white-space: nowrap; animation: rise var(--spatial); }

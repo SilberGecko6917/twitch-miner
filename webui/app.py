@@ -25,6 +25,7 @@ from bets import BetBook
 from eventlog import EventLog
 from ledger import Ledger, totals
 from messages import LANGUAGES, Message, Problem, say, unpack
+from updates import Updates
 from watchdog import Watchdog
 from weekly import WeeklyReport
 
@@ -345,6 +346,7 @@ def get_state():
         s.setdefault("guest", False)
     state["watching"] = ([s["name"] for s in slots] or ledger.watching()) if running else []
     state["saved_rev"] = mc.revision(current_settings())
+    state["update"] = updates.status(now)
     return jsonify(state)
 
 
@@ -418,6 +420,12 @@ def miner(action):
             control["relogin"] = True
         mc.write_json(str(CONTROL), control)
     return jsonify(ok=True)
+
+
+@app.post("/api/update")
+def start_update():
+    with write_lock:
+        return jsonify(ok=True) if updates.start() else refuse(409, "no_update")
 
 
 @app.get("/api/events")
@@ -530,6 +538,7 @@ def drop_image(name):
 log = EventLog(EVENTS)
 ledger = Ledger(CONFIG / "points")
 bets = BetBook(CONFIG / "points" / "bets.json")
+updates = Updates(APP, CONFIG / "runtime")
 PERIODS = {"today": 1, "7": 7, "30": 30, "all": None}
 
 
@@ -553,7 +562,8 @@ def keep_books():
 
     while True:
         for name, task in (("Points ledger", book_points), ("Bet book", lambda: bets.update(log)),
-                           ("Watchdog", look_after), ("Weekly report", report)):
+                           ("Watchdog", look_after), ("Weekly report", report),
+                           ("Update check", lambda: updates.check(time.time()))):
             try:
                 task()
                 problem = None

@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parent.parent
 IMAGES = ["twitch-miner:local", "rdavidoff/twitch-channel-points-miner-v2:2.0.7"]  # home-built, otherwise the original
 STATUS = ["running", "loading", "login", "rejected", "paused", "error", "offline", "empty"]
+UPDATE = ["none", "panel", "miner", "button", "running", "failed", "stuck"]
 ZONE = ZoneInfo("Europe/Berlin")
 USER, PASSWORD = "demo_account", "demo-password"
 DAYS, MINUTE, HOUR, DAY = 30, 60, 3600, 86400
@@ -647,6 +648,20 @@ def demo_settings(mc, language):
     return settings
 
 
+def demo_update(updates, kind):
+    """Never asks GitHub. The button is only answered with "in progress"."""
+    found = {"count": 0 if kind == "none" else 3, "newest": "b" * 40, "restart": kind == "miner",
+             "changes": ["Overview: sort channels by streak length", "Drops: show guests that were visited", "Alerts: shorter texts"]}
+    updates.check = lambda now: None
+    updates.commit, updates.checked, updates.found = "a" * 40, time.time(), found
+    if kind not in ("none", "panel", "miner"):
+        state = {"running": "running", "failed": "failed"}.get(kind, "ready")
+        updates.report.write_text(json.dumps({"button": True, "state": state, "at": time.time(), "message": "Aborted: git pull did not work, see the message above."}))
+    if kind == "stuck":
+        updates.request.touch()
+        os.utime(updates.request, (0, 0))
+
+
 # --- Start ----------------------------------------------------------------
 def in_container(args):
     """Without Flask on this machine: start the same demo in the image of the miner."""
@@ -667,6 +682,7 @@ def main():
     parser = argparse.ArgumentParser(description="Start the panel with invented data")
     parser.add_argument("--port", type=int, default=9443)
     parser.add_argument("--status", choices=STATUS, default="running")
+    parser.add_argument("--update", choices=UPDATE, default="none", help="an update for the panel, for the miner, with the button, ...")
     parser.add_argument("--http", action="store_true", help="without HTTPS")
     parser.add_argument("--light", action="store_true", help="preset the light theme")
     parser.add_argument("--password", action="store_true", help=f"with the login page, the password is {PASSWORD}")
@@ -704,6 +720,7 @@ def main():
     notify.send_test = lambda *_: None  # the demo sends nothing
     notify.send_alert = lambda text, event, settings: []
     panel.WeeklyReport.send = staticmethod(lambda *_: True)
+    demo_update(panel.updates, args.update)
     if args.light:
         prefer_light(panel)
     logging.getLogger("werkzeug").setLevel(logging.ERROR)  # do not report every request

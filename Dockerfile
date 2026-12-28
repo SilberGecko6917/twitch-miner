@@ -34,6 +34,13 @@ RUN set -eu; \
 
 COPY miner/*.py webui/miner_config.py webui/messages.py webui/discord_card.py docker/entrypoint.sh /app/
 COPY webui /app/webui
+COPY docker/miner-files /app/
+# Which version this is, for the update check. The brackets make these files optional: a download as ZIP has none
+COPY docker/miner-files .git/HEA[D] .git/packed-ref[s] ./git/
+COPY docker/miner-files .git/ref[s] ./git/refs/
+RUN cd git && ref=$(sed -n 's/^ref: //p' HEAD 2>/dev/null || true) \
+ && if [ -z "$ref" ]; then cat HEAD; elif [ -f "$ref" ]; then cat "$ref"; \
+    else awk -v ref="$ref" '$2 == ref { print $1 }' packed-refs; fi > /app/commit 2>/dev/null || true
 RUN python -m compileall -q /app \
  && chmod -R u=rwX,go=rX /app \
  && chmod 755 /app/entrypoint.sh
