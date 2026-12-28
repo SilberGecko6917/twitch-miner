@@ -5,6 +5,7 @@ control Docker. With "./update.sh --button on" the server watches for the file R
 update.sh by itself; what comes of it is in the file REPORT. Without that, the panel shows the command.
 """
 import re
+import threading
 import time
 
 import requests
@@ -12,6 +13,7 @@ import requests
 import miner_config as mc
 
 COMPARE = "https://api.github.com/repos/SilberGecko6917/twitch-miner/compare/{}...main"
+AGAIN = 10         # seconds in which the button "search for updates" does not ask a second time
 EVERY, RETRY = 6 * 3600, 3600  # seconds between two looks at GitHub, and after a failed one
 PICK_UP = 60       # the server takes a request within a second or two
 LONGEST = 45 * 60  # building takes some minutes, on a small computer more
@@ -43,6 +45,8 @@ class Updates:
         self.miner_files = read(app_folder / "miner-files").split()
         self.request, self.report = runtime / "update-request", runtime / "update.json"
         self.found, self.checked, self.next = None, None, 0
+        self.searched, self.result = 0, None
+        self.lock = threading.Lock()
 
     def check(self, now):
         """Called every few seconds, asks GitHub a few times a day."""
@@ -51,10 +55,22 @@ class Updates:
         self.next = now + RETRY
         answer = requests.get(COMPARE.format(self.commit), timeout=10, headers={"Accept": "application/vnd.github+json"})
         if answer.status_code == 404:  # own changes that GitHub does not know
-            self.found, self.next = None, now + EVERY
+            self.found, self.checked, self.next = None, None, now + EVERY
             return
         answer.raise_for_status()
         self.found, self.checked, self.next = summary(answer.json(), self.miner_files), now, now + EVERY
+
+    def search(self, now):
+        """Somebody wants to know right now. Returns ok, failed or unknown (GitHub does not know our version)."""
+        with self.lock:
+            if now - self.searched >= AGAIN:
+                self.searched, self.next = now, 0
+                try:
+                    self.check(now)
+                    self.result = "ok" if self.checked else "unknown"
+                except (requests.RequestException, ValueError, KeyError):
+                    self.result = "failed"
+            return self.result
 
     def progress(self, report, now):
         """None, waiting, running, failed or stuck (the server does not react)."""

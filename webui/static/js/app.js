@@ -9,7 +9,7 @@ import { applyColors, applyStoredColors, onColors } from './color.js';
 import { logo, showTabIcon, uploadedLogo } from './logo.js';
 import { pref } from './prefs.js';
 import { watchEvents } from './browser-alerts.js';
-import { sayUpdated, updateBanner } from './update.js';
+import { sayUpdated, searchUpdate, updateBanner } from './update.js';
 import overview from './pages/overview.js';
 import channels from './pages/channels.js';
 import drops from './pages/drops.js';
@@ -67,7 +67,7 @@ function showStatus() {
   const st = S.state, isNew = !S.saved.username && st.status === 'error', [text, tone] = isNew ? [t('common.status.setUp'), 'warning'] : st.login_problem && st.status === 'running' ? [t('common.status.signInNeeded'), 'error'] : statusOf(st.status), paused = st.status === 'paused';
   patch(status, [text, paused], () => {
     if (paused) return button(t('common.miner.start'), { icon: 'play_arrow', kind: 'filled', onclick: () => control('start', t('common.miner.starting')) });
-    const arrow = iconButton('expand_more', t('common.miner.menu'), { kind: 'tonal', class: 'split-end', 'aria-haspopup': 'menu', onclick: () => menu(arrow, [{ text: t('common.miner.restart'), icon: 'restart_alt', onclick: restart }, { text: t('common.miner.stop'), icon: 'stop', danger: true, onclick: stop }]) });
+    const arrow = iconButton('expand_more', t('common.miner.menu'), { kind: 'tonal', class: 'split-end', 'aria-haspopup': 'menu', onclick: () => menu(arrow, [{ text: t('system.update.search.action'), icon: 'sync', onclick: searchUpdate }, null, { text: t('common.miner.restart'), icon: 'restart_alt', onclick: restart }, { text: t('common.miner.stop'), icon: 'stop', danger: true, onclick: stop }]) });
     return h('div', { class: 'split-btn' }, h('span', { class: `status-pill status-${tone}`, role: 'status' }, h('i'), h('span', {}, text)), arrow);
   });
   const banner = (tone2, image, head, text2, action) => h('section', { class: `banner banner-${tone2}` }, image, h('div', {}, h('b', {}, head), text2 && h('div', {}, text2)), action);

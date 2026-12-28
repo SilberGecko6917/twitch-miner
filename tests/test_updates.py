@@ -39,7 +39,7 @@ def github(reply):
     def get(url, **_):
         asked.append(url)
         return reply
-    updates.requests = SimpleNamespace(get=get)
+    updates.requests = SimpleNamespace(get=get, RequestException=OSError)
 
 
 (FOLDER / "miner-files").write_text("miner\nwebui/messages.py\nupstream\n")
@@ -94,6 +94,24 @@ except AssertionError:
 assert u.found and u.next == now + 2 * updates.EVERY + updates.RETRY
 ok("a few times a day, after an error an hour later, the last result stays")
 
+# --- Searching by hand ----------------------------------------------------
+u = look([], count=0)
+github(answer(names("webui/app.py")))
+before = len(asked)
+assert u.search(now + 60) == "ok" and u.status(now)["available"] and len(asked) == before + 1, "does not wait for the next look"
+assert u.search(now + 61) == "ok" and len(asked) == before + 1, "not twice in a row"
+
+
+def offline(*_, **__):
+    raise updates.requests.RequestException("no network")
+
+
+updates.requests = SimpleNamespace(get=offline, RequestException=OSError)
+assert u.search(now + 120) == "failed" and u.found, "the last result stays"
+github(answer([], status=404))
+assert u.search(now + 180) == "unknown" and unknown.search(now) == "unknown"
+ok("search right away, not too often, says when GitHub does not answer")
+
 # --- Button ---------------------------------------------------------------
 
 
@@ -123,7 +141,11 @@ web = panel.app.test_client()
 password = (CONFIG / "initial_password.txt").read_text().strip()
 assert web.post("/api/update", headers=HEAD, base_url="https://localhost").status_code == 401
 assert web.post("/api/login", json={"password": password}, headers=HEAD, base_url="https://localhost").status_code == 200
-panel.updates = look(names("webui/app.py"))
+assert web.post("/api/update/search").status_code == 403
+panel.updates = look([], count=0)
+github(answer(names("webui/app.py")))
+found = web.post("/api/update/search", headers=HEAD, base_url="https://localhost").get_json()
+assert found["result"] == "ok" and found["update"]["available"]["count"] == 2, found
 assert web.post("/api/update", headers=HEAD, base_url="https://localhost").status_code == 409
 report(button=True, state="ready", at=now)
 assert web.post("/api/update", headers=HEAD, base_url="https://localhost").status_code == 200

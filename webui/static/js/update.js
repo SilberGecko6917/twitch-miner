@@ -1,7 +1,7 @@
 // A newer version on GitHub: banner on the overview, what is new, and how to get it.
 import { h, api, patch } from './dom.js';
 import { ago, t } from './i18n.js';
-import { S, changes, now, on, refresh } from './store.js';
+import { S, changes, emit, now, on, refresh } from './store.js';
 import { button, iconButton, icon, notice, section, sheet, toast } from './ui.js';
 import { loader } from './shapes.js';
 import { pref } from './prefs.js';
@@ -14,6 +14,17 @@ async function start(close) {
 }
 async function copy() {
   try { await navigator.clipboard.writeText(COMMAND); toast(t('system.update.copied')); } catch { toast(t('system.update.copyFailed')); }
+}
+/** Asks GitHub now instead of waiting for the next look. If there is something new, it opens right away. */
+export async function searchUpdate() {
+  toast(t('system.update.searching'));
+  try {
+    const { result, update } = await api('update/search', 'POST', {});
+    S.state = { ...S.state, update }; if (update.available) pref('updateLater', ''); emit('state');
+    if (result !== 'ok') return toast(t(`system.update.search.${result}`));
+    if (!update.available) return toast(t('system.update.search.nothing'));
+    document.getElementById('toast').classList.remove('shown'); updateSheet();
+  } catch (e) { toast(e.message); }
 }
 const effect = (u) => t(`system.update.${u.available.restart ? 'restart' : 'keepsRunning'}`);
 
@@ -56,7 +67,7 @@ export function updateState(box) {
   const u = S.state.update, a = u?.available, checked = u?.checked && ago(u.checked, now());
   patch(box, [u?.progress, a, checked, u?.commit], () => (busy(u) ? t('system.update.running.title')
     : a ? button(t('system.update.show', { count: a.count }), { icon: 'download', onclick: updateSheet })
-      : t(u?.checked ? 'system.update.current' : 'system.update.unknown', { ago: checked || '' })));
+      : [t(u?.checked ? 'system.update.current' : 'system.update.unknown', { ago: checked || '' }), button(t('system.update.search.action'), { icon: 'sync', onclick: searchUpdate })]));
 }
 
 // After an update the page still runs the old scripts. It loads itself again, but not while somebody is typing or has unsaved changes.
