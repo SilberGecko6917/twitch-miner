@@ -1,0 +1,28 @@
+Order of the watch streaks: those that are about to be lost come first
+
+Based on: rdavydov/Twitch-Channel-Points-Miner-v2 @ 8a35f87 (version 2.0.7) with 0001-... to 0003-... applied.
+Applied after them in the folder upstream/ while the image is built: patch -p1 < 0004-...
+Changed in December 2026. Every spot is marked LOCAL FIX in the code.
+
+--- a/TwitchChannelPointsMiner/classes/Twitch.py
++++ b/TwitchChannelPointsMiner/classes/Twitch.py
+@@ -54,6 +54,9 @@
+ 
+ 
+ class Twitch(object):
++    # LOCAL FIX: set by slots.py, puts the channels for Priority.STREAK in order
++    streak_order = staticmethod(lambda streamers, positions: positions)
++
+     __slots__ = [
+         "cookies_file",
+         "user_agent",
+@@ -498,7 +501,8 @@
+                         Each stream must be at least 10 minutes long and it must have been at least 30 minutes since the last stream ended.
+                         Watch at least 6m for get the +10
+                         """
+-                        for index in regular_index:
++                        # LOCAL FIX: streaks that are about to be lost first
++                        for index in self.streak_order(streamers, regular_index):
+                             if (
+                                 streamers[index].settings.watch_streak is True
+                                 and streamers[index].stream.watch_streak_missing is True

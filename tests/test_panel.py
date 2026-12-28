@@ -56,7 +56,10 @@ del old["hunt"]
 checked, errors = mc.validate(old)
 assert not errors and {k: v for k, v in checked.items() if k not in ("appearance", "hunt")} == {k: v for k, v in old.items() if k != "appearance"}
 assert checked["appearance"] == {"name": "My Miner", "logo": "", "color": "#9146ff", "variant": "expressive", "language": "auto"}
-assert checked["hunt"] == {"enabled": True, "games": [], "skip": []}
+assert checked["hunt"] == {"enabled": True, "games": [], "skip": [], "languages": ["de", "en"], "suggest": False}
+for languages, good in ((["fr", "zh_hk"], True), ([], True), (["de", "de"], True), (["German"], False), (["de", 5], False), ([f"a{c}" for c in "abcdefghijk"], False)):
+    result, errors = mc.validate({"username": "me", "hunt": {"languages": languages}})
+    assert (not errors) == good and (not good or result["hunt"]["languages"] == list(dict.fromkeys(languages))), (languages, errors)
 mc.write_json(str(panel.SETTINGS), old)
 read = get("/api/settings")
 assert read["settings"]["defaults"] == old["defaults"]
@@ -92,7 +95,7 @@ mc.write_json(str(panel.SETTINGS), old)
 backup = json.dumps({"appearance": {"color": "#00ff00", "variant": "vibrant", "language": "en"}, "hunt": {"games": ["Chess"]}, "notifications": {"matrix": {"password": "__gesetzt__"}}})
 imported = web.post("/api/settings/import", json={"text": backup}, headers=HEAD, base_url="https://localhost").get_json()["settings"]
 assert imported["appearance"] == {"name": "My Miner", "logo": "", "color": "#00ff00", "variant": "vibrant", "language": "en"}
-assert imported["hunt"] == {"enabled": True, "games": ["Chess"], "skip": []} and imported["notifications"]["matrix"]["password"] == ""
+assert imported["hunt"] == {"enabled": True, "games": ["Chess"], "skip": [], "languages": ["de", "en"], "suggest": False} and imported["notifications"]["matrix"]["password"] == ""
 assert get("/api/meta")["variants"] == mc.VARIANTS and get("/api/meta")["languages"] == ["auto", "de", "en"]
 ok("backup and import know the new settings, and the placeholder of older backups")
 e["appearance"] = good
@@ -101,7 +104,7 @@ for wish, wrong in (({"enabled": "yes"}, "hunt.enabled"), ({"games": "Chess"}, "
     e["hunt"] = {**mc.DEFAULTS["hunt"], **wish}
     assert wrong in save(e, 422)["fields"], (wish, wrong)
 e["hunt"] = {"enabled": True, "games": [" Chess ", "chess", "Sims"], "skip": ["id-1"]}
-assert save(e, 200)["settings"]["hunt"] == {"enabled": True, "games": ["Chess", "Sims"], "skip": ["id-1"]}
+assert save(e, 200)["settings"]["hunt"] == {"enabled": True, "games": ["Chess", "Sims"], "skip": ["id-1"], "languages": ["de", "en"], "suggest": False}
 ok("settings of the drop hunter are checked, duplicates disappear")
 
 # --- Languages ------------------------------------------------------------
@@ -229,14 +232,14 @@ assert stranger.get("/avatar/a").status_code == 401 and stranger.get("/dropimg/"
 ok("images only for those who are signed in, only with a valid name and content")
 
 # --- Drops ----------------------------------------------------------------
-assert get("/api/drops") == {"updated": None, "active": [], "available": [], "earned": [], "games": [{"name": "Chess", "state": "unknown"}, {"name": "Sims", "state": "unknown"}]}
+assert get("/api/drops") == {"updated": None, "active": [], "available": [], "earned": [], "suggestions": None, "games": [{"name": "Chess", "state": "unknown"}, {"name": "Sims", "state": "unknown"}]}
 busy = {"state": "watching", "channel": "visitor", "minutes": 7, "until": None}
 mc.write_json(str(panel.DROPS), {
     "updated": 5, "active": [{"ends_at": now - 1}, {"ends_at": now + 60}],
     "available": [{"id": "x", "ends_at": None, "hunt": busy}, {"ends_at": 1}, {"id": "skipped", "hunt": busy}, {"id": "back", "hunt": {**busy, "state": "skipped"}}, {"campaign": "from an older version"}],
-    "earned": [{"name": str(i), "kind": "belohnung" if i else "drop"} for i in range(80)], "stock": [{"secret": 1}], "games": [{"name": "chess", "state": "open"}]})
+    "earned": [{"name": str(i), "kind": "belohnung" if i else "drop"} for i in range(80)], "stock": [{"secret": 1}], "suggestions": {"state": "ok"}, "games": [{"name": "chess", "state": "open"}]})
 d = get("/api/drops")
-assert set(d) == {"updated", "active", "available", "earned", "games"} and len(d["active"]) == 1 and len(d["earned"]) == 60
+assert set(d) == {"updated", "active", "available", "earned", "games", "suggestions"} and d["suggestions"] is None and len(d["active"]) == 1 and len(d["earned"]) == 60
 assert [r["hunt"]["state"] for r in d["available"]] == ["watching", "skipped", "searching", "searching"] and d["available"][0]["hunt"] == busy
 assert d["available"][3]["id"] is None and d["available"][3]["categories"] == [] and [e["kind"] for e in d["earned"][:2]] == ["drop", "reward"]
 assert d["games"] == [{"name": "Chess", "state": "open"}, {"name": "Sims", "state": "unknown"}]
@@ -246,7 +249,25 @@ for part in ({"hunt": {**old["hunt"], "enabled": False}}, {"priority": ["STREAK"
     mc.write_json(str(panel.SETTINGS), {**old, **part})
     assert {r["hunt"]["state"] for r in get("/api/drops")["available"]} == {"skipped", "off"}, part
 mc.write_json(str(panel.SETTINGS), old)
+mc.write_json(str(panel.SETTINGS), {**old, "hunt": {**old["hunt"], "suggest": True}})
+assert get("/api/drops")["suggestions"] == {"state": "ok"}
+mc.write_json(str(panel.SETTINGS), old)
 ok("drops: what has expired is gone, 60 received ones at most, changed hunter settings show at once")
+
+mc.write_json(str(panel.DROPS), {"earned": [{"key": "reward:a:1", "kind": "reward", "watched": [{"channel": "x", "minutes": 3}]}, {"key": "drop:1", "kind": "drop"}, {"kind": "reward"}]})
+ticked = lambda: [e["redeemed"] for e in get("/api/drops")["earned"]]
+assert ticked() == [False, False, False] and get("/api/drops")["earned"][2]["key"] is None and get("/api/drops")["earned"][0]["watched"][0]["minutes"] == 3
+def tick(status=200, **entry):
+    assert web.post("/api/drops/redeemed", json=entry, headers=HEAD, base_url="https://localhost").status_code == status, entry
+
+
+tick(key="reward:a:1", redeemed=True), tick(key="reward:a:1", redeemed=True)
+assert ticked() == [True, False, False] and mc.read_json(str(panel.REDEEMED)) == ["reward:a:1"]
+tick(key="reward:a:1", redeemed=False)
+assert ticked() == [False, False, False]
+tick(400, key="drop:1", redeemed=True), tick(400, key="reward:a:1"), tick(400, key="reward:" + "x" * 300, redeemed=True)
+assert stranger.post("/api/drops/redeemed", json={"key": "reward:a:1", "redeemed": True}, headers=HEAD, base_url="https://localhost").status_code == 401
+ok("drops: a code can be ticked off as redeemed and taken back")
 
 # --- History --------------------------------------------------------------
 rng, ms = random.Random(1), int(now * 1000)

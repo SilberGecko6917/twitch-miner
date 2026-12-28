@@ -51,15 +51,28 @@ export default {
       open: 'Aktion läuft', nothing: 'Gerade keine Aktion', not_found: 'Nicht gefunden', unknown: 'Wird noch geprüft', pending: 'Neu',
       notFoundHint: 'Twitch kennt kein Spiel mit diesem Namen. Schreib ihn genau so, wie er dort steht.',
     },
+    suggest: {
+      title: 'Spiele vorschlagen', hint: 'Der Miner fragt Twitch etwa jede Stunde, bei welchen viel geschauten Spielen gerade Drops laufen. Gejagt werden nur Spiele, die du hinzufügst.',
+      label: 'Spiele mit laufender Drop-Aktion', add: '{name} hinzufügen', more: { one: 'Eins mehr zeigen', other: '{count} mehr zeigen' },
+      found: 'Hier laufen gerade Drops. Stand: {time}', nothing: 'Gerade gibt es keine weiteren Spiele mit Drops. Stand: {time}', waiting: 'Der Miner fragt gleich bei Twitch nach.', pending: 'Die Vorschläge kommen nach dem Speichern.',
+      failed: 'Twitch hat keine Liste geschickt. Der Miner versucht es später noch mal.',
+    },
+    languages: {
+      title: 'Bevorzugte Sprachen', text: 'Passen mehrere Kanäle gleich gut, nimmt der Drop-Jäger die oberste Sprache zuerst. Andere Sprachen kommen danach.',
+      add: 'Sprache hinzufügen', up: '{name} nach oben', remove: '{name} entfernen',
+    },
   },
 
   // Codes to pick up and what is already there
   codes: {
     title: 'Geschafft, Code noch abholen', text: 'Klick im Inventar auf Twitch zuerst auf „Erhalten“, dann gib den Code auf der Einlöseseite ein. Ob du das schon getan hast, weiß das Panel nicht.',
     done: 'Fertig seit {date}', redeem: 'Zur Einlöseseite', inventory: 'Inventar auf Twitch öffnen',
+    mark: 'Als eingelöst markieren', markName: '{name} als eingelöst markieren', marked: '{name} ist als eingelöst markiert.', undo: 'Rückgängig',
+    unmark: 'Doch offen', unmarkName: '{name} ist noch nicht eingelöst', unmarked: '{name} steht wieder bei den offenen Codes.',
+    watched: 'Geschaut auf {channels}', watchedFor: '{channel} ({time})',
   },
   earned: {
-    title: 'Schon eingesammelt', text: 'Fertige Drops löst der Miner selbst ein.', week: 'Letzte 7 Tage', noDate: 'Ohne Datum', deadline: 'Frist vorbei',
+    title: 'Schon eingesammelt', text: 'Fertige Drops löst der Miner selbst ein.', week: 'Letzte 7 Tage', noDate: 'Ohne Datum', deadline: 'Frist vorbei', redeemed: 'Eingelöst',
     search: 'Drop oder Spiel suchen', allGames: 'Alle Spiele', game: 'Spiel', filter: 'Nach Spiel filtern', noMatch: 'Dazu gibt es keinen Drop.',
     empty: { title: 'Noch nichts eingesammelt', text: 'Fertige Drops holt der Miner selbst ab. Danach stehen sie hier.' },
   },

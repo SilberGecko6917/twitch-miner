@@ -54,7 +54,12 @@
   "hunt": {
     "enabled": true,
     "games": [],
-    "skip": []
+    "skip": [],
+    "languages": [
+      "de",
+      "en"
+    ],
+    "suggest": false
   },
   "defaults": {
     "make_predictions": false,
