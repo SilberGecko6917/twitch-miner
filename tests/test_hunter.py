@@ -512,6 +512,57 @@ assert hunter.target is None and "g2" in hunter.done and hunter.wanted() == [], 
 assert not any("did not work out" in m[1] for m in messages)
 ok("a campaign with every drop claimed is done, even if Twitch still lists it, and its guest leaves the list")
 
+# --- Drops begun on a followed channel ------------------------------------
+world = World()
+world.campaigns = {"gun": {"game": "Chess", "minutes": [180]}, "fresh": {"game": "Chess", "minutes": [30]}}
+world.live = {"mine1": {"game": "Chess", "viewers": 5, "campaigns": ["gun", "fresh"]}, "other": {"game": "Chess", "viewers": 50, "campaigns": ["gun"]},
+              "none": {"game": "Chess", "viewers": 500}}
+mine = followed("mine1")
+mine.stream.campaigns_ids = ["gun", "fresh"]
+scene([mine])
+df._session.clear()
+df.reachable_campaigns(miner.twitch, mine)
+hunter.tick(miner)
+assert hunter.started == {}, "nothing has been watched yet"
+df.set_session("d-gun-180", 67, 180)
+seen = play(3)
+assert set(seen) == {"mine1"} and set(hunter.started) == {"gun"} and hunter.campaigns() == [], (seen, hunter.started)
+world.live["mine1"]["game"] = "Mistwood"
+mine.stream.game = {"id": "Mistwood", "name": "Mistwood", "displayName": "Mistwood"}
+seen = play(5)
+assert seen.get("other", 0) >= 3 and "none" not in seen and hunter.target["id"] == "gun", (seen, messages)
+row, = [a for a in [status.write(miner), *mc.read_json(str(status.file))["available"]] if a]
+assert row["id"] == "gun" and row["categories"] == ["Chess"] and row["hunt"]["state"] == "watching" and row["hunt"]["minutes"] == 67, row
+ok("a drop begun on a followed channel is finished elsewhere when that channel changes its game, others are not")
+
+df._session.clear()  # as after a restart
+world.live.pop("other")
+again = drop_hunter.DropHunter(run, status)
+assert set(again.started) == {"gun"} and again.status("gun")["minutes"] == 67, again.started
+change(skip=["gun"])
+assert again.status("gun")["state"] == "skipped"
+change(skip=[])
+again.started["gun"]["ends_at"] = CLOCK[0] - 1
+assert again.campaigns() == []
+again.remember()
+assert again.started == {}
+ok("it survives a restart with its minutes, can be skipped and is dropped once it has expired")
+
+# --- Rewards that take a subscription first -------------------------------
+world = World()
+text = "Buy a sub to earn a Prize great Progress Prize poke and Prize great to unlock badges Watch 20 minutes over 3 days to open a Prize great"
+world.rewards = [{**world.reward("great", 20), "summary": f"In the following Categories: Chess {text}"}, {**world.reward("poke", 20, categories=["Chess"]), "instructions": text}]
+world.live = {"c1": {"game": "Chess", "viewers": 50}}
+scene()
+hunter.hunt("great")["guests"] = ["c1"]
+assert status.paid() == {"great"} and [t["id"] for t in hunter.targets(hunter.settings())] == ["poke"] and hunter.wanted() == []
+twitch_says(group("g1", "Prize great", 0))
+world.quests["ViewerRewardDropInventory"]["data"]["currentUser"]["inventory"]["viewerRewardDropCampaignsInProgress"][0]["id"] = "great"
+quests.load_account(miner.twitch)
+assert status.paid() == set(), "bought: Twitch lists its progress"
+quests._answers.clear()
+ok("a reward that takes a subscription first is left alone until Twitch lists its progress")
+
 # --- Preferred languages --------------------------------------------------
 world = World()
 world.rewards = [world.reward("ball", 20, categories=["Chess"])]
