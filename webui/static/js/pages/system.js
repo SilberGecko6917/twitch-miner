@@ -1,4 +1,4 @@
-// System: health check, appearance with Material You, account, backup, log files, statistics.
+// System: health check, appearance with Material You, account, backup, log files, statistics, credits.
 import { h, svg, api, get, put, clone, same, patch, download } from '../dom.js';
 import { t, num, duration, ago, dateTime, dayKey, LANGUAGES } from '../i18n.js';
 import { S, emit, changed, save, refresh, now, healthProblems } from '../store.js';
@@ -11,6 +11,7 @@ import { listDetail } from '../navigation.js';
 import { applyColors, scheme, colorsFromImage } from '../color.js';
 import { pref } from '../prefs.js';
 import { updateState } from '../update.js';
+import { credits } from '../credits.js';
 
 // --- Health check -----------------------------------------------------------------
 const CHECK_ICONS = { miner: 'play_arrow', login: 'key', connection: 'sensors', twitch: 'live_tv', watching: 'visibility', points: 'toll', drops: 'redeem', alerts: 'notifications', storage: 'save', tasks: 'sync' };
@@ -231,7 +232,7 @@ function more() {
   return [
     section(t('system.stats.title'), null, list([field('analytics', described('stats', 'enabled')), number('refresh', 1440), number('days_ago', 3650)])),
     section(t('system.other.title'), null, list([field('', described('other', 'disable_at_in_nickname')), field('', described('other', 'disable_ssl_cert_verification'))])),
-    section(t('system.about.title'), null, about)];
+    section(t('system.about.title'), null, about), credits()];
 }
 function showAbout() {
   const st = S.state, uptime = st.uptime_since && st.now ? duration(st.now - st.uptime_since) : null;

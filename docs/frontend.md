@@ -30,6 +30,7 @@ The panel is plain HTML, CSS and JavaScript modules in `webui/static`, without a
 | `browser-alerts.js` | Notifications of this browser while the panel is open. Asks `/api/events` by itself, also in the background, the choice is in `pref()`. |
 | `channel-sheet.js` | Details of a channel, also the history card on the overview. |
 | `update.js` | A newer version on GitHub: banner on the overview, sheet with the news, reload after an update. Backend: `webui/updates.py`. Files that make the miner restart are listed in `docker/miner-files`. |
+| `credits.js` | Creator, links and the projects this one builds on. Keep it in step with `CREDITS.md`. |
 | `navigation.js` | `jumpTo()` a part of a page, `listDetail()` for pages with a list on the left. |
 | `pages/*.js` | One file per page. |
 | `locales/<language>/<area>.js` | Texts. |

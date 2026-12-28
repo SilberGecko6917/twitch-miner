@@ -6,7 +6,7 @@ export default {
   // The page
   area: {
     health: { title: 'Health check', text: 'Does everything work?' }, appearance: { title: 'Appearance', text: 'Colors, language, name and logo' }, account: { title: 'Account', text: 'Twitch sign-in and password' }, backup: { title: 'Backup', text: 'Back up, share, import' },
-    logs: { title: 'Log files', text: 'Detail, console and time zone' }, more: { title: 'Statistics and more', text: 'Recording, version, uptime' },
+    logs: { title: 'Log files', text: 'Detail, console and time zone' }, more: { title: 'Statistics and more', text: 'Recording, version, credits' },
   },
   health: {
     title: 'Health check', text: 'The miner checks itself every minute. If a problem lasts, you get an alert, and another one when it is over. If it stops watching, it restarts itself, three times a day at most.',
@@ -77,4 +77,13 @@ export default {
     search: { action: 'Search for updates', nothing: 'You already have the latest version.', failed: 'GitHub cannot be reached right now. Please try again later.', unknown: 'GitHub does not know this version, so there is no way to search for updates.' },
   },
   about: { title: 'About', update: 'Update', version: 'Miner version', channels: 'Channels', uptime: 'Uptime without a break', notRunning: 'Not running right now', started: 'Last start', unknown: 'Unknown' },
+  links: {
+    title: 'Made by', author: 'Creator', code: 'Source code', codeHint: 'The whole project on GitHub', report: 'Report a problem', reportHint: 'Bugs and wishes on GitHub',
+    license: 'License', licenseHint: 'Free to use, change and pass on',
+  },
+  credits: {
+    title: 'Credits', text: 'This project builds on the work of others. Thank you!', file: 'All credits', fileHint: 'With versions, changes and licenses',
+    part: { miner: 'Miner', origin: 'Origin of the miner', idea: 'Original idea', playback: 'Playback for drops', streaks: 'Template for making up streaks', panel: 'Base of the panel', font: 'Font Google Sans Flex', icons: 'Icons Material Symbols', colors: 'Color calculation' },
+    twitch: 'Twitch is a trademark of Twitch Interactive, Inc. This project has nothing to do with Twitch.',
+  },
 };

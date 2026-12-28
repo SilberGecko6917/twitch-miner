@@ -125,4 +125,10 @@ for p in problems[:80]:
     print("   ", p)
 assert not problems, f"{len(problems)} problems"
 ok(f"{len(en)} texts in {len(FILES['en'])} files: same keys and placeholders in both languages, all of them used, none missing")
+
+# --- Credits: the panel names the same projects as CREDITS.md ---------------
+named = set(re.findall(r"^\s*\['\w+', '([\w-]+/[\w.-]+)'", (JS / "credits.js").read_text(encoding="utf-8"), re.M))
+listed = set(re.findall(r"\]\(https://github\.com/([\w-]+/[\w.-]+)\)", Path("/app/CREDITS.md").read_text(encoding="utf-8")))
+assert named and named == listed, f"panel and CREDITS.md differ: {sorted(named ^ listed)}"
+ok(f"credits: the same {len(named)} projects in the panel and in CREDITS.md")
 print("ALL OK")
