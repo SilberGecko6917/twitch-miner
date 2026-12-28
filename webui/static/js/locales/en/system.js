@@ -64,5 +64,16 @@ export default {
   other: {
     title: 'Other', disable_at_in_nickname: { label: 'Recognize mentions without @', hint: 'Also reports when only your name comes up in the chat.' }, disable_ssl_cert_verification: { label: 'Switch off certificate check', hint: 'Unsafe. Only use it if you get SSL errors.' },
   },
-  about: { title: 'About', version: 'Miner version', channels: 'Channels', uptime: 'Uptime without a break', notRunning: 'Not running right now', started: 'Last start', unknown: 'Unknown' },
+  update: {
+    available: 'Update available', action: 'Update', details: 'Details', how: 'How to', later: 'Later', show: { one: '{count} change', other: '{count} changes' },
+    changes: { one: '{count} change.', other: '{count} changes.' }, restart: 'The miner restarts once and then loads all channels again. Points and uptime are kept.', keepsRunning: 'The miner keeps running, only the panel restarts for a moment.',
+    howTitle: 'How to update', byHand: 'Or by hand', command: 'Run this on the server, in the folder of the miner:', copy: 'Copy command', copied: 'Command copied.', copyFailed: 'Copying did not work. Please type it in.',
+    buttonHint: 'Prefer a button here in the panel? Switch it on once on the server:',
+    news: 'What is new?', more: { one: 'and {count} more', other: 'and {count} more' }, github: 'View on GitHub',
+    running: { title: 'Update in progress', text: 'This usually takes a few minutes. The panel is gone for a moment and then loads itself again.' },
+    failed: { title: 'The update did not work', short: 'The current version keeps running.', text: 'The update did not work, the current version keeps running. The server says:' },
+    stuck: { title: 'The server does not react to the update', short: 'Start it there by hand.', text: 'The server did not react to the button. Start the update there by hand.' },
+    current: 'Up to date, checked {ago}', unknown: 'Not checked yet', done: 'Update installed.',
+  },
+  about: { title: 'About', update: 'Update', version: 'Miner version', channels: 'Channels', uptime: 'Uptime without a break', notRunning: 'Not running right now', started: 'Last start', unknown: 'Unknown' },
 };

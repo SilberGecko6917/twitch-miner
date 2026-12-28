@@ -10,6 +10,7 @@ import { logo } from '../logo.js';
 import { listDetail } from '../navigation.js';
 import { applyColors, scheme, colorsFromImage } from '../color.js';
 import { pref } from '../prefs.js';
+import { updateState } from '../update.js';
 
 // --- Health check -----------------------------------------------------------------
 const CHECK_ICONS = { miner: 'play_arrow', login: 'key', connection: 'sensors', twitch: 'live_tv', watching: 'visibility', points: 'toll', drops: 'redeem', alerts: 'notifications', storage: 'save', tasks: 'sync' };
@@ -223,9 +224,9 @@ function logs() {
 }
 
 // --- Statistics, other, about ----------------------------------------------------------
-let about;
+let about, version;
 function more() {
-  about = list([], { class: 'sys-about' }); showAbout();
+  about = list([], { class: 'sys-about' }); version = h('span', { class: 'sys-value' }); showAbout();
   const recording = () => S.draft.analytics.enabled, number = (key, max) => field('analytics', described('stats', key, { type: 'number', unit: t(`system.stats.${key}.unit`), min: 1, max, when: recording }));
   return [
     section(t('system.stats.title'), null, list([field('analytics', described('stats', 'enabled')), number('refresh', 1440), number('days_ago', 3650)])),
@@ -236,8 +237,10 @@ function showAbout() {
   const st = S.state, uptime = st.uptime_since && st.now ? duration(st.now - st.uptime_since) : null;
   patch(about, [S.meta.version, st.streamers?.length, uptime, st.started], () => [
     [t('system.about.version'), S.meta.version ?? t('system.about.unknown')], [t('system.about.channels'), num(st.streamers?.length ?? 0)], [t('system.about.uptime'), uptime ?? t('system.about.notRunning')],
+    [t('system.about.update'), version],
     [t('system.about.started'), st.started ? dateTime(st.started * 1000, { dateStyle: 'medium', timeStyle: 'short' }) : t('system.about.unknown')],
-  ].map(([name, value]) => row(name, null, { trailing: h('span', { class: 'sys-value' }, value) })));
+  ].map(([name, value]) => row(name, null, { trailing: value === version ? version : h('span', { class: 'sys-value' }, value) })));
+  updateState(version);
 }
 
 const AREAS = { health: ['verified', health], appearance: ['palette', appearance], account: ['person', account], backup: ['backup', backup], logs: ['receipt_long', logs], more: ['tune', more] };

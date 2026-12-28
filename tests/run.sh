@@ -19,7 +19,7 @@ find "$work" -name '*.py' -exec sed -i 's/\r$//' {} +
 for file in "$repo"/patches/*.patch; do
     patch -p1 --forward --fuzz=0 --quiet -d "$work" < "$file"
 done
-cp "$repo"/miner/*.py "$repo/webui/miner_config.py" "$repo/webui/messages.py" "$repo/webui/discord_card.py" "$repo/migrate.sh" "$work/"
+cp "$repo"/miner/*.py "$repo/webui/miner_config.py" "$repo/webui/messages.py" "$repo/webui/discord_card.py" "$repo/migrate.sh" "$repo/Dockerfile" "$repo/docker/miner-files" "$work/"
 cp -r "$repo/webui" "$repo/tests" "$repo/tools" "$work/"
 find "$work" -name __pycache__ -prune -exec rm -rf {} +
 mkdir "$work"/{config,analytics,cookies,logs}

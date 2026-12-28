@@ -237,7 +237,17 @@ Beim ursprünglichen Miner stehen die Einstellungen in der `run.py`. Die liest d
 ./update.sh
 ```
 
-Holt die neue Version, baut sie und startet neu. Schlägt etwas fehl, läuft die alte weiter. Eigene Einstellungen, Punkte und die Laufzeit bleiben erhalten.
+Holt die neue Version, baut sie und startet neu, was sich geändert hat. Ist nur das Panel neu, läuft der Miner weiter. Schlägt etwas fehl, läuft die alte Version weiter. Eigene Einstellungen, Punkte und die Laufzeit bleiben erhalten.
+
+Das Panel schaut alle sechs Stunden auf GitHub nach einer neuen Version. Gibt es eine, steht das auf der Übersicht, zusammen mit den Neuerungen und ob der Miner dafür neu starten muss.
+
+**Update-Knopf im Panel:** Unter Linux mit systemd schaltest du ihn einmalig ein, im Projektordner:
+
+```
+sudo ./update.sh --button on
+```
+
+Das Panel bekommt dabei keinen Zugriff auf Docker. Es legt nur eine leere Datei ab, dein Server sieht sie und führt `./update.sh` aus. `sudo ./update.sh --button off` nimmt das zurück. Verschiebst du den Ordner, schalte ihn noch mal ein.
 
 ## Sichern
 
