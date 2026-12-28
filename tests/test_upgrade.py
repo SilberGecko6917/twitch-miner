@@ -80,7 +80,7 @@ web = panel.app.test_client()
 get = lambda path: web.get(path, headers={"X-Miner-Lang": "de"}).get_json()  # noqa: E731
 assert web.get("/avatar/misty_fox").data == PNG and web.get(f"/dropimg/{KEY}").data == PNG
 assert get("/api/drops")["earned"][0]["kind"] == "reward"
-assert get("/api/settings")["settings"]["hunt"] == {"enabled": True, "games": [], "skip": []}
+assert get("/api/settings")["settings"]["hunt"] == {"enabled": True, "games": [], "skip": [], "languages": ["de", "en"], "suggest": False}
 assert get("/api/events")[0]["msg"] == "Neuer Kanal: misty_fox (640 Punkte)"
 panel.book_points()
 rows = get("/api/points/all")["rows"]["misty_fox"]

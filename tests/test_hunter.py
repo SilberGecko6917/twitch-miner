@@ -88,6 +88,11 @@ class World:
             return self.quests.get(kind, {})
         if kind == "DropCurrentSessionContext":
             return {}
+        if kind == "DropGames":
+            return {"data": {"games": {"edges": [{"node": {"displayName": g, "streams": {"edges": [{"node": {"broadcaster": {"channel": {"viewerDropCampaigns": [
+                {"id": i, "game": {"id": self.campaigns[i]["game"], "displayName": self.campaigns[i]["game"]}, "timeBasedDrops": [
+                    {"requiredMinutesWatched": m, "requiredSubs": self.campaigns[i].get("subs", 0)} for m in self.campaigns[i]["minutes"]]}
+                for i in c.get("campaigns", [])]}}}} for c in self.live.values() if c["game"] == g]}}} for g in sorted(self.games)]}}}
         if kind == "DropHunter":
             if v["n"] not in self.games:
                 return {"data": {"game": None}}
@@ -230,6 +235,14 @@ ok("the panel lists guests as long as their reward is to be had, also after a re
 
 world.completed.append("ball")
 play(20)
+status.load_inventory(miner.twitch), status.write(miner)
+earned, = mc.read_json(str(status.file))["earned"]
+where = {w["channel"]: w["minutes"] for w in earned["watched"]}
+assert set(where) == {"lists_it", "small_de", "mid_en", "big_fr"} and all(1 <= m <= 20 for m in where.values()), where
+assert list(where.values()) == sorted(where.values(), reverse=True)
+assert drop_hunter.DropHunter(run, status).watched("ball") == earned["watched"], "lost in a restart"
+status.hunter, df.hunter, slots.hunted = hunter, hunter.allowed, hunter.reward
+ok("an earned reward tells where it was watched, also after a restart")
 assert hunter.wanted() == [] == mc.read_json(str(run.STATE))["wanted_guests"]
 assert hunter.target is None and "ball" not in hunter.hunts and not any(s.is_online for s in miner.streamers if s.guest)
 status.write(miner)
@@ -498,6 +511,40 @@ play(16)
 assert hunter.target is None and "g2" in hunter.done and hunter.wanted() == [], (hunter.hunts, messages[-3:])
 assert not any("did not work out" in m[1] for m in messages)
 ok("a campaign with every drop claimed is done, even if Twitch still lists it, and its guest leaves the list")
+
+# --- Preferred languages --------------------------------------------------
+world = World()
+world.rewards = [world.reward("ball", 20, categories=["Chess"])]
+world.live = {n: {"game": "Chess", "viewers": v, "language": n.upper()} for n, v in (("de", 5), ("en", 50), ("fr", 10), ("pl", 900))}
+for languages, first in ((["de", "en"], "de"), (["en", "de"], "en"), (["ja", "fr", "en"], "fr"), ([], "pl")):
+    scene(languages=languages)
+    assert set(play(3)) == {first}, (languages, first)
+ok("the preferred languages decide in their order, without any the most watched channel")
+
+# --- Suggested games ------------------------------------------------------
+world = World()
+world.campaigns = {"g1": {"game": "Sims", "minutes": [30]}, "paid": {"game": "Chess", "minutes": [30], "subs": 1}}
+world.live = {"sim": {"game": "Sims", "viewers": 5, "campaigns": ["g1"]}, "chess": {"game": "Chess", "viewers": 9, "campaigns": ["paid", "g1"]}}
+asked = lambda: sum(1 for k, _ in world.asked if k == "DropGames")
+scene([followed("a", "Mistwood")])
+play(3)
+assert asked() == 0 and hunter.suggestions() is None, "switched off nobody asks"
+change(suggest=True)
+assert set(play(50)) == {"a"} and asked() == 1, "a suggestion alone is not hunted"
+assert hunter.suggestions() == {"state": "ok", "at": hunter.suggested["at"], "games": ["Sims"]}, hunter.suggested
+status.write(miner)
+assert mc.read_json(str(status.file))["suggestions"]["games"] == ["Sims"]
+world.down = True
+play(60)
+assert hunter.suggestions()["state"] == "failed" and hunter.suggestions()["games"] == ["Sims"] and asked() <= 5
+assert sum("which games have drops" in m[1] for m in messages) == 1
+world.down = False
+play(20)
+assert hunter.suggestions()["state"] == "ok"
+for odd in (None, {}, {"data": None}, {"errors": ["x"]}, {"data": {"games": None}}):
+    assert drop_hunter.parse_games(odd) is None
+assert drop_hunter.parse_games({"data": {"games": {"edges": [None, {"node": None}, {"node": {"displayName": "X", "streams": None}}, {"node": {"displayName": "X", "streams": {"edges": [None, {"node": {"broadcaster": None}}]}}}]}}}) == []
+ok("suggested games: only when switched on, once an hour, without paid campaigns and those of other games, the list survives an outage")
 
 # --- Trouble --------------------------------------------------------------
 world = World()

@@ -167,11 +167,11 @@ The miner works without these steps. With them it collects more and loses nothin
 2. **Channels that stream around the clock go to the end, not on the ignore list.** Further up they would block a slot all the time. At the end they collect when nobody else is live, and they often bring drops because they show many games.
 
 3. **Priority: watch streaks, drops, order** (Rules → Who comes first). The rules apply from top to bottom until both slots are taken.
-   - *Watch streaks* first: this bonus only needs a few minutes per stream and is lost afterwards.
+   - *Watch streaks* first: this bonus only needs a few minutes per stream and is lost afterwards. Streaks about to be lost come first.
    - *Drops* next: they expire. Only drops you get by watching count, and only one slot is used for them.
    - *Order* last: fills what is left. Without this rule slots stay empty.
 
-4. **Leave the drop hunter on** (Drops). Some rewards only exist on certain channels. The miner looks for one that takes part and watches it as a guest: no chat, no bets, only the slot for drops, and never before a pending streak. Skip rewards you do not want.
+4. **Leave the drop hunter on** (Drops). Some rewards only exist on certain channels. The miner looks for one that takes part and watches it as a guest: no chat, no bets, only the slot for drops, and never before a pending streak. Skip rewards you do not want. You can choose which languages it prefers, and let it suggest games that have drops right now.
 
 5. **Turn bets off or keep them small** (Bets). Honestly: you play against the other viewers and **can lose points, also in the long run**. No filter changes that for sure. New installations start with bets off. If you want them anyway:
 

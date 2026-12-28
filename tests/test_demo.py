@@ -20,7 +20,7 @@ AVAILABLE = {"id": TEXT, "kind": TEXT, "campaign": TEXT, "reward": TEXT, "game":
              "text": TEXT, "image": (TEXT, None), "followed": bool, "hunt": dict}
 CHECK = {"key": TEXT, "state": TEXT, "since": (*NUMBER, None), "text": TEXT}
 HUNT = {"state": TEXT, "channel": (TEXT, None), "minutes": (int, None), "until": (*NUMBER, None)}
-EARNED = {"name": TEXT, "campaign": (TEXT, None), "game": (TEXT, None), "at": (*NUMBER, None), "kind": TEXT, "claimed": (bool, None), "ends_at": (*NUMBER, None), "url": (TEXT, None), "image": (TEXT, None)}
+EARNED = {"key": TEXT, "watched": list, "redeemed": bool, "name": TEXT, "campaign": (TEXT, None), "game": (TEXT, None), "at": (*NUMBER, None), "kind": TEXT, "claimed": (bool, None), "ends_at": (*NUMBER, None), "url": (TEXT, None), "image": (TEXT, None)}
 
 
 def shape(row, pattern):
@@ -94,6 +94,7 @@ for port, status in enumerate(("running", "loading", "login", "rejected", "pause
         assert {s["name"] for s in z["streamers"] if s["watching"]} == {s["name"] for s in z["slots"] if not s["guest"]}
         assert {a["hunt"]["state"] for a in d["available"]} == {"watching", "waiting", "searching", "paused", "skipped", "impossible"}
         assert {g["state"] for g in d["games"]} == {"open", "nothing", "not_found"} and {e["kind"] for e in d["earned"]} == {"drop", "reward"}
+        assert d["suggestions"]["state"] == "ok" and d["suggestions"]["games"] and any(e["watched"] for e in d["earned"])
         streaks = [s["streak"] for s in z["streamers"]]
         assert None in streaks and any(s and s["count"] == 0 for s in streaks) and sum(1 for s in streaks if s and s["missed"]) == 2
         picture = next(s for s in z["streamers"] if s["avatar"])

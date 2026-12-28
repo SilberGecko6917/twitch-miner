@@ -1,6 +1,6 @@
 // Drops: what is running and being watched, what can still be had, the drop hunter, and what is already there.
 import { api, groupBy, h, svg, patch } from '../dom.js';
-import { date, dateTime, duration, listOf, minutesText, num, rich, t, time } from '../i18n.js';
+import { date, dateTime, duration, lang, listOf, minutesText, num, rich, t, time } from '../i18n.js';
 import { S, changed, dropProgress, findChannel, watchedMinutes } from '../store.js';
 import { field, track } from '../fields.js';
 import { button, chip, empty, icon, iconButton, list, menu, notice, row, searchField, section, select, tag, toast } from '../ui.js';
@@ -9,7 +9,7 @@ import { avatar } from '../avatar.js';
 import { jumpTo } from '../navigation.js';
 
 const INVENTORY = 'https://www.twitch.tv/drops/inventory', CAMPAIGNS = 'https://www.twitch.tv/drops/campaigns';
-let data = null, loadedAt = 0, loadedRev, failed = false, jumpWhenLoaded = '', nowBox, alsoBox, openBox, gamesBox, codesBox, earnedBox, live = [], openLive = [];
+let data = null, loadedAt = 0, loadedRev, failed = false, jumpWhenLoaded = '', nowBox, alsoBox, openBox, gamesBox, languagesBox, suggestBox, codesBox, earnedBox, live = [], openLive = [];
 const filter = { text: '', game: '' };
 
 async function load() {
@@ -226,6 +226,45 @@ function removeGame(i) {
   toast(t('drops.hunt.games.removed', { name }));
   (gamesBox.querySelectorAll('.hunt-game button')[Math.min(i, S.draft.hunt.games.length - 1)] ?? document.querySelector('.hunt-add input'))?.focus();
 }
+/** Languages of streams on Twitch that can be chosen, in the spelling of Twitch. Others that are saved stay in the list. */
+const STREAM_LANGUAGES = ['ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'hi', 'hu', 'id', 'it', 'ja', 'ko', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sv', 'th', 'tl', 'tr', 'uk', 'vi', 'zh', 'zh_hk'], MOST_LANGUAGES = 10;
+function languageName(code) {
+  try { return new Intl.DisplayNames([lang()], { type: 'language' }).of(code.replace('_', '-')); } catch { return code; }
+}
+/** Which languages the hunter prefers, the first one most. */
+function drawLanguages() {
+  const { languages } = S.draft.hunt, problem = S.errors['hunt.languages'] ?? '';
+  const edit = (change, focus) => { change(); delete S.errors['hunt.languages']; changed(); (languagesBox.querySelectorAll('.hunt-language button:not(:disabled)')[focus] ?? languagesBox.querySelector('select'))?.focus(); };
+  patch(languagesBox, [languages, problem], () => {
+    const free = STREAM_LANGUAGES.filter((c) => !languages.includes(c)).map((c) => [c, languageName(c)]).sort((a, b) => a[1].localeCompare(b[1], lang()));
+    return [
+      languages.length > 0 && list(languages.map((code, i) => {
+        const name = languageName(code);
+        return row(name, '', { class: 'hunt-game hunt-language', role: 'listitem', leading: h('b', { class: 'tabular' }, i + 1), trailing: [
+          i > 0 && iconButton('arrow_upward', t('drops.hunt.languages.up', { name }), { onclick: () => edit(() => languages.splice(i - 1, 2, code, languages[i - 1]), Math.max(0, 2 * (i - 1) - 1)) }),
+          iconButton('close', t('drops.hunt.languages.remove', { name }), { onclick: () => edit(() => languages.splice(i, 1), Math.max(0, 2 * i - 1)) })] });
+      }), { role: 'list', 'aria-label': t('drops.hunt.languages.title') }),
+      languages.length < MOST_LANGUAGES && select([['', t('drops.hunt.languages.add')], ...free], '', (code) => { if (code) edit(() => languages.push(code), Infinity); }, { 'aria-label': t('drops.hunt.languages.add') }),
+      problem && h('p', { class: 'error-text', role: 'alert' }, problem)];
+  });
+}
+const MOST_SUGGESTED = 12;
+let allSuggested = false;
+/** Games with drops right now, to be added with one click. The miner asks Twitch about once an hour. */
+function drawSuggestions() {
+  const { suggest, games } = S.draft.hunt, news = S.saved.hunt.suggest ? data?.suggestions : null;
+  const open = (news?.games ?? []).filter((n) => !games.some((g) => fold(g) === fold(n)));
+  patch(suggestBox, [suggest, S.saved.hunt.suggest, news?.state, news?.at, open, allSuggested], () => suggest && [
+    news?.state === 'failed' && notice(t('drops.hunt.suggest.failed'), { tone: 'warning' }),
+    news?.at ? h('p', { class: 'quiet' }, t(open.length ? 'drops.hunt.suggest.found' : 'drops.hunt.suggest.nothing', { time: dateTime(news.at * 1000) }))
+      : news?.state !== 'failed' && h('p', { class: 'quiet' }, t(S.saved.hunt.suggest ? 'drops.hunt.suggest.waiting' : 'drops.hunt.suggest.pending')),
+    open.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('drops.hunt.suggest.label') }, open.slice(0, allSuggested ? undefined : MOST_SUGGESTED).map((name, i) => chip(name, { icon: 'add', class: 'hunt-suggestion', 'aria-label': t('drops.hunt.suggest.add', { name }), onclick: () => {
+      games.push(name); changed();
+      const chips = suggestBox.querySelectorAll('.hunt-suggestion'); (chips[Math.min(i, chips.length - 1)] ?? document.querySelector('.hunt-add input'))?.focus();
+    } }))),
+    open.length > MOST_SUGGESTED && !allSuggested && button(t('drops.hunt.suggest.more', { count: open.length - MOST_SUGGESTED }), { kind: 'text', icon: 'expand_more', onclick: () => { allSuggested = true; drawSuggestions(); suggestBox.querySelectorAll('.hunt-suggestion')[MOST_SUGGESTED]?.focus(); } }),
+  ]);
+}
 function hunter() {
   const input = h('input', { name: 'game', maxLength: 100, autocomplete: 'off', spellcheck: false, placeholder: t('drops.hunt.games.placeholder'), 'aria-label': t('drops.hunt.games.label'), 'aria-describedby': 'hunt-problem', oninput: () => { problem.textContent = ''; } });
   const problem = h('p', { class: 'error-text', id: 'hunt-problem', role: 'alert' });
@@ -236,22 +275,35 @@ function hunter() {
     if (games.some((g) => fold(g) === fold(name))) { problem.textContent = t('drops.hunt.games.twice', { name }); return input.focus(); }
     games.push(name); input.value = ''; changed(); input.focus();
   };
-  gamesBox = track(h('div'), drawGames);
+  gamesBox = track(h('div'), drawGames); languagesBox = track(h('div', { class: 'stack tight' }), drawLanguages); suggestBox = track(h('div', { class: 'stack tight' }), drawSuggestions);
   return section(t('drops.hunt.title'), t('drops.hunt.text'), [
     list([field('hunt', { key: 'enabled', label: t('drops.hunt.enabled.label'), hint: t('drops.hunt.enabled.hint'), type: 'bool', icon: 'route' })]),
     track(h('div', { class: 'hunt-games' }, h('div', { class: 'hunt-games-head' }, h('h3', {}, t('drops.hunt.games.title')), h('p', { class: 'quiet' }, t('drops.hunt.games.text'))), gamesBox,
-      h('form', { class: 'hunt-add', onsubmit: add }, h('span', { class: 'field' }, input), h('button', { class: 'btn btn-tonal btn-s' }, icon('add'), h('span', {}, t('drops.hunt.games.add')))), problem),
+      h('form', { class: 'hunt-add', onsubmit: add }, h('span', { class: 'field' }, input), h('button', { class: 'btn btn-tonal btn-s' }, icon('add'), h('span', {}, t('drops.hunt.games.add')))), problem,
+      list([field('hunt', { key: 'suggest', label: t('drops.hunt.suggest.title'), hint: t('drops.hunt.suggest.hint'), type: 'bool' })]), suggestBox),
     (el) => { el.classList.toggle('is-idle', !hunts()); if (S.errors['hunt.games']) problem.textContent = S.errors['hunt.games']; }),
+    track(h('div', { class: 'hunt-games' }, h('div', { class: 'hunt-games-head' }, h('h3', {}, t('drops.hunt.languages.title')), h('p', { class: 'quiet' }, t('drops.hunt.languages.text'))), languagesBox),
+    (el) => el.classList.toggle('is-idle', !hunts())),
   ], { id: 'part-hunt' });
 }
 
 // --- Already there -----------------------------------------------------------------
-/** Rewards with a code are only completed: the miner cannot redeem them. Once the deadline is over they move to the others. */
-const toPickUp = (e) => e.kind !== 'drop' && !(e.ends_at && e.ends_at < Date.now() / 1000);
+const isOver = (e) => Boolean(e.ends_at && e.ends_at < Date.now() / 1000);
+/** Rewards with a code are only completed: the miner cannot redeem them. Once they are ticked off or the deadline is over they move to the others. */
+const toPickUp = (e) => e.kind !== 'drop' && !e.redeemed && !isOver(e);
+/** Twitch does not tell whether a code was redeemed, so you tick it off yourself. Applies right away, without the save bar. */
+async function setRedeemed(e, redeemed) {
+  try { await api('drops/redeemed', 'POST', { key: e.key, redeemed }); } catch (error) { toast(error.message); return; }
+  for (const x of data?.earned ?? []) if (x.key === e.key) x.redeemed = redeemed;
+  draw();
+  if (redeemed) toast(t('drops.codes.marked', { name: e.name }), { text: t('drops.codes.undo'), onclick: () => setRedeemed(e, false) }); else toast(t('drops.codes.unmarked', { name: e.name }));
+}
+/** "Watched on a (23 min) and b (4 min)": where the drop hunter earned a reward, by its own count */
+const watchedOn = (e) => e.watched?.length > 0 && t('drops.codes.watched', { channels: listOf(e.watched.map((w) => t('drops.codes.watchedFor', { channel: w.channel, time: minutesText(w.minutes) }))) });
 function drawCodes() {
   const codes = (data?.earned ?? []).filter(toPickUp);
   patch(codesBox, [codes, new Date().toDateString()], () => codes.length > 0 && section(t('drops.codes.title'), t('drops.codes.text'),
-    list(codes.map((c) => row(c.name, lines([c.campaign, c.ends_at ? timeLeft(c.ends_at) : c.at && t('drops.codes.done', { date: date(c.at * 1000, { day: 'numeric', month: 'long' }) })]), { class: 'drop-code', leading: dropImage(c), trailing: c.url && c.url !== INVENTORY && external(t('drops.codes.redeem'), c.url, { kind: 'outlined' }) }))), { actions: external(t('drops.codes.inventory'), INVENTORY, { kind: 'filled' }) }));
+    list(codes.map((c) => row(c.name, lines([c.campaign, c.ends_at ? timeLeft(c.ends_at) : c.at && t('drops.codes.done', { date: date(c.at * 1000, { day: 'numeric', month: 'long' }) }), watchedOn(c)]), { class: 'drop-code', leading: dropImage(c), trailing: [c.key && button(t('drops.codes.mark'), { kind: 'text', icon: 'check', 'aria-label': t('drops.codes.markName', { name: c.name }), onclick: () => setRedeemed(c, true) }), c.url && c.url !== INVENTORY && external(t('drops.codes.redeem'), c.url, { kind: 'outlined' })] }))), { actions: external(t('drops.codes.inventory'), INVENTORY, { kind: 'filled' }) }));
 }
 /** Heading a drop stands under: the last 7 days, then by month */
 function period(at) {
@@ -259,7 +311,9 @@ function period(at) {
   const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()), age = Math.round((day(new Date()) - day(d)) / 86400000);
   return age < 7 ? t('drops.earned.week') : date(d, { month: 'long', year: 'numeric' });
 }
-const tile = (d) => h('li', { class: 'drop-tile', title: [d.campaign, d.at && dateTime(d.at * 1000, { dateStyle: 'long', timeStyle: 'short' })].filter(Boolean).join(', ') || undefined }, dropImage(d, 'l'), h('b', {}, d.name), h('span', {}, d.kind !== 'drop' ? t('drops.earned.deadline') : d.game), d.at && h('time', { dateTime: new Date(d.at * 1000).toISOString() }, date(d.at * 1000, { day: 'numeric', month: 'short' })));
+const tile = (d) => h('li', { class: 'drop-tile', title: [d.campaign, watchedOn(d), d.at && dateTime(d.at * 1000, { dateStyle: 'long', timeStyle: 'short' })].filter(Boolean).join(', ') || undefined }, dropImage(d, 'l'), h('b', {}, d.name), h('span', {}, d.kind === 'drop' ? d.game : t(d.redeemed ? 'drops.earned.redeemed' : 'drops.earned.deadline')), d.at && h('time', { dateTime: new Date(d.at * 1000).toISOString() }, date(d.at * 1000, { day: 'numeric', month: 'short' })),
+  d.watched?.length > 0 && h('span', {}, t('drops.codes.watchedFor', { channel: d.watched[0].channel, time: minutesText(d.watched[0].minutes) })),
+  d.redeemed && !isOver(d) && button(t('drops.codes.unmark'), { kind: 'text', size: 'xs', 'aria-label': t('drops.codes.unmarkName', { name: d.name }), onclick: () => setRedeemed(d, false) }));
 let gallery, filterBox;
 function drawEarned() {
   const all = (data?.earned ?? []).filter((e) => !toPickUp(e)), games = Object.entries(groupBy(all.filter((d) => d.game), (d) => d.game)).sort((a, b) => b[1].length - a[1].length);
@@ -279,13 +333,13 @@ function drawEarned() {
 }
 function draw() {
   if (!nowBox) return;
-  drawActive(); drawOpen(); drawGames(); drawCodes(); drawEarned();
+  drawActive(); drawOpen(); drawGames(); drawLanguages(); drawSuggestions(); drawCodes(); drawEarned();
 }
 
 export default {
   icon: 'redeem',
   build({ part, rest }) {
-    showAll = false; jumpWhenLoaded = data ? '' : part;
+    showAll = allSuggested = false; jumpWhenLoaded = data ? '' : part;
     nowBox = h('div', { class: 'stack' }); alsoBox = h('div', { class: 'stack' }); openBox = h('div', { class: 'drop-open' }); codesBox = h('div', { class: 'drop-codes' }); gallery = h('div', { class: 'drop-gallery' }); filterBox = h('div', { class: 'drop-filter' });
     earnedBox = section(t('drops.earned.title'), t('drops.earned.text'), [filterBox, gallery]);
     const middle = h('div', { class: 'drop-middle' }, openBox, hunter());

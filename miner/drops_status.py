@@ -306,10 +306,12 @@ class DropsStatus:
 
     def write(self, miner):
         with self.lock:
-            top = [{**{k: e.get(k) for k in ("name", "campaign", "game", "at", "kind", "claimed", "ends_at", "url")},
+            top = [{**{k: e.get(k) for k in ("key", "name", "campaign", "game", "at", "kind", "claimed", "ends_at", "url")},
+                    "watched": self.hunter.watched(e.get("campaign_id")) if self.hunter else [],
                     "image": images.drop_image(e["picture"])} for e in self.stock[:LIMIT]]
             data = {"updated": self.updated, "active": self.active(miner), "available": self.available(), "earned": top,
-                    "games": self.hunter.games() if self.hunter else [], "offers": self.offers, "stock": self.stock}
+                    "games": self.hunter.games() if self.hunter else [],
+                    "suggestions": self.hunter.suggestions() if self.hunter else None, "offers": self.offers, "stock": self.stock}
             if self.known is None:  # never loaded: the first run is still to come
                 del data["stock"]
             if data != self.written:

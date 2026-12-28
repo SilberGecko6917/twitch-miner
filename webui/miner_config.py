@@ -65,6 +65,8 @@ PNG = "data:image/png;base64,"
 VARIANTS = ["expressive", "vibrant", "tonal"]
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 UI_LANGUAGES = ["auto", *LANGUAGES]  # auto: the language of the browser
+HUNT_LANGUAGES = 10
+LANGUAGE = re.compile(r"[a-z]{2,3}(_[a-z]{2})?")  # as Twitch writes them, in lower case: de, zh_hk
 HUNT_GAMES, HUNT_SKIP = 30, 300  # how many entries the drop hunter's lists may have
 
 DEFAULTS = {
@@ -95,7 +97,8 @@ DEFAULTS = {
         "gotify": {"enabled": False, "endpoint": "", "priority": 8, "events": _EV},
     },
     # Drop hunter: watches a channel you do not follow if a reward is only to be had there
-    "hunt": {"enabled": True, "games": [], "skip": []},
+    # languages: which ones come first, suggest: look for games with drops and offer them in the panel
+    "hunt": {"enabled": True, "games": [], "skip": [], "languages": ["de", "en"], "suggest": False},
     # New installations only bet once you switch it on, and then with small stakes
     "defaults": {
         "make_predictions": False, "follow_raid": True, "claim_drops": True,
@@ -306,6 +309,10 @@ def validate(raw):
 
     hunt = d["hunt"]
     c.boolean("hunt.enabled", hunt["enabled"])
+    c.boolean("hunt.suggest", hunt["suggest"])
+    hunt["languages"] = c.words("hunt.languages", hunt["languages"], HUNT_LANGUAGES)
+    if any(not LANGUAGE.fullmatch(code) for code in hunt["languages"]):
+        c.fail("hunt.languages", "unknown_entry")
     hunt["games"] = c.words("hunt.games", hunt["games"], HUNT_GAMES)
     hunt["skip"] = c.words("hunt.skip", hunt["skip"], HUNT_SKIP)
 

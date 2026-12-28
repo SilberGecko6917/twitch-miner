@@ -18,6 +18,8 @@ ones, and gives it the slot of the rule DROPS until the reward is done. The rule
   after STALL minutes without movement. A reward with nothing left to fill rests until it goes on.
 - If the channel goes offline, changes its game or Twitch refuses the playback, it looks for another one.
 - For the games in the setting hunt.games, all campaigns with watch-time drops are hunted as well.
+- With hunt.suggest it also looks which games have such campaigns, for the panel to offer. It never hunts those by itself.
+- Among channels that are otherwise equal, the languages in hunt.languages come first, in that order.
 
 The minutes and failures survive a restart (config/runtime/drop_hunter.json). Started in run.py.
 """
@@ -53,6 +55,9 @@ REQUESTS = 5              # searches and checks per round at most
 RECHECK = 2 * 60          # when to look into the inventory again if Twitch did not answer
 DONE = 86400              # how long a finished campaign is ignored, in case Twitch still lists it
 FORGET = 30 * 86400
+SUGGEST = 3600            # how often Twitch is asked which games have campaigns
+SUGGEST_AGAIN = 15 * 60   # ... and after an error
+VISITS = 100              # for this many rewards it is remembered where they were watched
 
 QUERY = """query DropHunter($n: String!) {
   game(name: $n) {
@@ -63,6 +68,20 @@ QUERY = """query DropHunter($n: String!) {
         channel { viewerDropCampaigns { id name timeBasedDrops { requiredMinutesWatched requiredSubs } } }
       } } }
     }
+  }
+}"""
+
+# The most watched games, with two channels each that have drops switched on
+GAMES_QUERY = """query DropGames {
+  games(first: 100) {
+    edges { node {
+      displayName
+      streams(first: 2, options: {sort: VIEWER_COUNT, systemFilters: [DROPS_ENABLED]}) {
+        edges { node { broadcaster { channel { viewerDropCampaigns {
+          id game { id name displayName } timeBasedDrops { requiredMinutesWatched requiredSubs }
+        } } } } }
+      }
+    } }
   }
 }"""
 
@@ -99,14 +118,35 @@ def parse_search(answer):
         caster = node.get("broadcaster") or {}
         if not caster.get("login"):
             continue
-        campaigns = {c["id"] for c in (caster.get("channel") or {}).get("viewerDropCampaigns") or [] if c and c.get("id")
-                     and any((d.get("requiredMinutesWatched") or 0) > 0 and not d.get("requiredSubs") for d in c.get("timeBasedDrops") or [])}
+        campaigns = {c["id"] for c in (caster.get("channel") or {}).get("viewerDropCampaigns") or [] if c and c.get("id") and watchable(c)}
         listed = {c["id"] for c in (caster.get("channel") or {}).get("viewerDropCampaigns") or [] if c and c.get("id")}
         # A reward and the campaign a channel shows can have different ids but share the name
         names = {fold(c.get("name")) for c in (caster.get("channel") or {}).get("viewerDropCampaigns") or [] if c and c.get("name")}
         streams.append({"login": caster["login"].lower(), "language": fold((caster.get("broadcastSettings") or {}).get("language")),
                         "viewers": node.get("viewersCount") or 0, "campaigns": campaigns, "listed": listed, "names": names})
     return {"game": game.get("displayName"), "streams": streams}
+
+
+def watchable(campaign):
+    return any((d.get("requiredMinutesWatched") or 0) > 0 and not d.get("requiredSubs") for d in campaign.get("timeBasedDrops") or [])
+
+
+def parse_games(answer):
+    """Games that have a campaign with watch-time drops right now, the most watched first. None without an answer."""
+    games = ((answer or {}).get("data") or {}).get("games")
+    if not isinstance(games, dict):
+        return None
+    names = []
+    for edge in games.get("edges") or []:
+        game = (edge or {}).get("node") or {}
+        for stream in (game.get("streams") or {}).get("edges") or []:
+            channel = (((stream or {}).get("node") or {}).get("broadcaster") or {}).get("channel") or {}
+            # A channel also lists campaigns of other games
+            if game.get("displayName") and any(c and watchable(c) and fold(game["displayName"]) in game_names(c.get("game"))
+                                               for c in channel.get("viewerDropCampaigns") or []):
+                names.append(game["displayName"])
+                break
+    return list(dict.fromkeys(names))
 
 
 class DropHunter:
@@ -121,6 +161,9 @@ class DropHunter:
             if h.get("resting") is True:  # an earlier version mixed up campaigns with the same name
                 h.update(resting=None, paused_until=None)
         self.done = data.get("done") or {}  # campaigns that are finished -> when
+        self.visits = data.get("visits") or {}  # campaign -> {at, channels: {name: minutes}}, also after it is completed
+        self.suggested = {"state": "unknown", "at": None, "games": []}  # see refresh_suggestions
+        self.suggest_after = 0
         self.target = self.streamer = None    # what is hunted right now, and where
         self.last = self.polled = self.granted = self.recheck = 0
         self.known = {}       # guests of this run: name -> Streamer
@@ -203,6 +246,16 @@ class DropHunter:
     def games(self):
         return [{"name": g, "state": self.game_state.get(fold(g), [0, "unknown"])[1]} for g in self.settings()["hunt"]["games"]]
 
+    def suggestions(self):
+        """Games with campaigns, None if nobody wants to know."""
+        return self.suggested if self.settings()["hunt"]["suggest"] else None
+
+    def watched(self, campaign):
+        """Where a reward was watched: [{channel, minutes}], the longest first."""
+        channels = (self.visits.get(campaign) or {}).get("channels") or {}
+        rows = [{"channel": n, "minutes": int(m)} for n, m in channels.items() if m >= 1]
+        return sorted(rows, key=lambda r: -r["minutes"])
+
     def guests(self):
         """Counters of all guests of this run, for the ledger."""
         return [{"name": n, "points": max(0, s.channel_points), "gained": sum(h["amount"] for h in list(s.history.values())),
@@ -231,7 +284,7 @@ class DropHunter:
             h["failed"] = {n: t for n, t in h["failed"].items() if now - t < FAILED}
         gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"]), h.get("guests")] for i, h in self.hunts.items()]
         if [gist, sorted(self.done)] != self.saved:
-            mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done})
+            mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done, "visits": self.visits})
             self.saved = [gist, sorted(self.done)]
 
     def followed(self):
@@ -316,6 +369,22 @@ class DropHunter:
             self.game_state[fold(wish)] = [time.time(), "open" if rows else "nothing" if result["game"] else "not_found"]
             return
 
+    def refresh_suggestions(self, twitch, settings):
+        """Asks which games have campaigns, only if that is switched on. The last list stays if Twitch does not answer."""
+        now = time.time()
+        if not settings["hunt"]["suggest"] or now < self.suggest_after:
+            return
+        answer = twitch.post_gql_request({"operationName": "DropGames", "query": GAMES_QUERY, "variables": {}})
+        games = parse_games(answer)
+        if games is None:
+            self.suggest_after = now + SUGGEST_AGAIN
+            if self.suggested["state"] != "failed":  # once, not every time
+                logger.warning(f"Drop hunter: Twitch does not say which games have drops ({str((answer or {}).get('errors'))[:200]})")
+            self.suggested = {**self.suggested, "state": "failed"}
+        else:
+            self.suggest_after = now + SUGGEST
+            self.suggested = {"state": "ok", "at": round(now), "games": games}
+
     # --- Choosing a channel -----------------------------------------------
     def pending_streaks(self):
         return sum(1 for s in self.followed() if s.is_online and slots.streak_open(s))
@@ -357,10 +426,11 @@ class DropHunter:
             return None
 
         self.outcome[target["id"]] = "searching"
-        options = []
+        options, languages = [], settings["hunt"]["languages"]
+        liked = {code: len(languages) - i for i, code in enumerate(languages)}
 
         def offer(channel, name, takes_part, followed, language, viewers):
-            rank = (name == entry["channel"], takes_part, followed, {"de": 2, "en": 1}.get(language, 0), viewers)
+            rank = (name == entry["channel"], takes_part, followed, liked.get(language, 0), viewers)
             if takes_part or target["kind"] == "reward":
                 options.append((rank, name, channel))
 
@@ -468,8 +538,10 @@ class DropHunter:
         self.target, entry = target, self.hunt(target["id"])
 
         now, watched = time.time(), streamer.stream.minute_watched
-        entry["minutes"] += watched - self.last if watched >= self.last else watched
+        more = watched - self.last if watched >= self.last else watched
+        entry["minutes"] += more
         self.last = watched
+        self.visit(target["id"], name, more)
         told, required = self.told(target, streamer), self.required(target, self.quest(target, streamer))
         mark = None if told is None else [told, quests.total(target["id"], target["campaign"], target["reward"])]
         if mark != self.moved[0]:  # [progress, own minutes at that time, did it move on this channel?]
@@ -516,6 +588,14 @@ class DropHunter:
                 self.failed(target, entry, name)
         elif streamer.guest and now - self.granted > PATIENCE:
             self.stop()  # something else has the slot, come back later
+
+    def visit(self, campaign, name, minutes):
+        """Remembers where a reward was watched, for the list of earned ones in the panel."""
+        visit = self.visits.setdefault(campaign, {"channels": {}})
+        visit["at"] = time.time()
+        visit["channels"][name] = visit["channels"].get(name, 0) + minutes
+        for old in sorted(self.visits, key=lambda i: self.visits[i]["at"])[:-VISITS]:
+            del self.visits[old]
 
     def check_campaign(self, target, entry, streamer):
         """Drops of a chosen game: the drops filter knows whether there is still something to be had."""
@@ -573,6 +653,7 @@ class DropHunter:
             self.stop()
             return
         self.refresh_games(miner.twitch, settings)
+        self.refresh_suggestions(miner.twitch, settings)
         targets = self.targets(settings)
         if self.target is not None:
             self.check(miner, targets, settings)

@@ -170,13 +170,13 @@ Der Miner läuft auch ohne diese Schritte. Mit ihnen bringt er mehr und verspiel
 2. **Dauersender ans Ende, nicht auf die Ignorierliste.** Kanäle, die rund um die Uhr laufen, würden weiter oben ständig einen Platz belegen. Am Ende der Liste stören sie nicht: Sie sammeln, wenn sonst niemand live ist, und bringen oft Drops, weil sie viele Spiele zeigen. Auf die Ignorierliste gehören nur Kanäle, die du nie schauen willst.
 
 3. **Vorrang: Watch-Streaks, Drops, Reihenfolge** (Sammeln → Wer Vorrang hat). Die Regeln gelten von oben nach unten, bis beide Plätze vergeben sind.
-   - *Watch-Streaks* zuerst: Der Bonus für mehrere Streams hintereinander braucht nur ein paar Minuten je Stream und ist danach verloren.
+   - *Watch-Streaks* zuerst: Der Bonus für mehrere Streams hintereinander braucht nur ein paar Minuten je Stream und ist danach verloren. Gefährdete Streaks kommen zuerst dran.
    - *Drops* danach: Sie laufen ab. Es zählen nur Drops, die man durch Zuschauen bekommt, und nur ein Platz geht dafür weg. Der andere bleibt für Punkte frei.
    - *Reihenfolge* zuletzt: füllt, was übrig ist, nach deiner Liste. Ohne diese Regel bleiben Plätze leer.
 
    Willst du vor allem Drops, setz sie an die erste Stelle.
 
-4. **Den Drop-Jäger anlassen** (Drops). Manche Belohnungen gibt es nur auf bestimmten Kanälen. Der Miner sucht sich einen teilnehmenden und schaut dort als Gast: ohne Chat, ohne Wetten, nur auf dem Platz für Drops und nie vor einem offenen Streak. Was du nicht willst, überspringst du.
+4. **Den Drop-Jäger anlassen** (Drops). Manche Belohnungen gibt es nur auf bestimmten Kanälen. Der Miner sucht sich einen teilnehmenden und schaut dort als Gast: ohne Chat, ohne Wetten, nur auf dem Platz für Drops und nie vor einem offenen Streak. Was du nicht willst, überspringst du. Du kannst bevorzugte Sprachen festlegen und dir Spiele vorschlagen lassen, bei denen gerade Drops laufen.
 
 5. **Wetten ausschalten oder klein halten** (Wetten). Ehrlich: Du spielst gegen die anderen Zuschauer und **kannst damit Punkte verlieren, auch auf Dauer**. Kein Filter ändert das sicher. Am besten „Automatisch wetten“ ausschalten. Wenn du es trotzdem willst:
 
