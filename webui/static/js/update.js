@@ -6,7 +6,8 @@ import { button, iconButton, icon, notice, section, sheet, toast } from './ui.js
 import { loader } from './shapes.js';
 import { pref } from './prefs.js';
 
-const COMMAND = './update.sh', HOME = 'https://github.com/SilberGecko6917/twitch-miner';
+export const HOME = 'https://github.com/SilberGecko6917/twitch-miner';
+const COMMAND = './update.sh';
 const busy = (u) => ['waiting', 'running'].includes(u?.progress);
 
 async function start(close) {

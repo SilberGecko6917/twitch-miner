@@ -6,7 +6,7 @@ export default {
   // The page
   area: {
     health: { title: 'Health-Check', text: 'Läuft alles, wie es soll?' }, appearance: { title: 'Aussehen', text: 'Farben, Sprache, Name und Logo' }, account: { title: 'Konto', text: 'Twitch-Anmeldung und Passwort' }, backup: { title: 'Sicherung', text: 'Sichern, weitergeben, übernehmen' },
-    logs: { title: 'Protokolldateien', text: 'Umfang, Konsole und Zeitzone' }, more: { title: 'Statistik und Sonstiges', text: 'Aufzeichnung, Version, Laufzeit' },
+    logs: { title: 'Protokolldateien', text: 'Umfang, Konsole und Zeitzone' }, more: { title: 'Statistik und Sonstiges', text: 'Aufzeichnung, Version, Credits' },
   },
   health: {
     title: 'Health-Check', text: 'Der Miner prüft sich jede Minute selbst. Hält ein Problem an, bekommst du eine Meldung, und noch eine, wenn es vorbei ist. Schaut er nicht mehr zu, startet er sich selbst neu, höchstens dreimal am Tag.',
@@ -77,4 +77,13 @@ export default {
     search: { action: 'Nach Updates suchen', nothing: 'Du hast schon die neueste Version.', failed: 'GitHub ist gerade nicht erreichbar. Bitte später noch mal versuchen.', unknown: 'Diese Version kennt GitHub nicht, deshalb lässt sich nicht nach Updates suchen.' },
   },
   about: { title: 'Über', update: 'Update', version: 'Miner-Version', channels: 'Kanäle', uptime: 'Laufzeit ohne Pause', notRunning: 'Läuft gerade nicht', started: 'Letzter Start', unknown: 'Unbekannt' },
+  links: {
+    title: 'Erstellt von', author: 'Ersteller', code: 'Quellcode', codeHint: 'Das ganze Projekt auf GitHub', report: 'Problem melden', reportHint: 'Fehler und Wünsche auf GitHub',
+    license: 'Lizenz', licenseHint: 'Frei zum Nutzen, Ändern und Weitergeben',
+  },
+  credits: {
+    title: 'Credits', text: 'Dieses Projekt baut auf der Arbeit anderer auf. Danke dafür!', file: 'Alle Credits', fileHint: 'Mit Versionen, Änderungen und Lizenzen',
+    part: { miner: 'Miner', origin: 'Ursprung des Miners', idea: 'Ursprüngliche Idee', playback: 'Wiedergabe für Drops', streaks: 'Vorlage zum Nachholen von Streaks', panel: 'Grundlage des Panels', font: 'Schrift Google Sans Flex', icons: 'Icons Material Symbols', colors: 'Farbberechnung' },
+    twitch: 'Twitch ist eine Marke von Twitch Interactive, Inc. Dieses Projekt hat nichts mit Twitch zu tun.',
+  },
 };
