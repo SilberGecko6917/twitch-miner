@@ -18,6 +18,8 @@ ones, and gives it the slot of the rule DROPS until the reward is done. The rule
   after STALL minutes without movement. A reward with nothing left to fill rests until it goes on.
 - If the channel goes offline, changes its game or Twitch refuses the playback, it looks for another one.
 - For the games in the setting hunt.games, all campaigns with watch-time drops are hunted as well.
+- So are drops you have begun on a followed channel, whatever the game. When that channel goes offline or changes its
+  game, the hunter finishes them elsewhere.
 - With hunt.suggest it also looks which games have such campaigns, for the panel to offer. It never hunts those by itself.
 - Among channels that are otherwise equal, the languages in hunt.languages come first, in that order.
 
@@ -162,6 +164,7 @@ class DropHunter:
                 h.update(resting=None, paused_until=None)
         self.done = data.get("done") or {}  # campaigns that are finished -> when
         self.visits = data.get("visits") or {}  # campaign -> {at, channels: {name: minutes}}, also after it is completed
+        self.started = data.get("started") or {}  # campaigns begun on a followed channel: id -> row like in found, see remember()
         self.suggested = {"state": "unknown", "at": None, "games": []}  # see refresh_suggestions
         self.suggest_after = 0
         self.target = self.streamer = None    # what is hunted right now, and where
@@ -226,6 +229,7 @@ class DropHunter:
             return {**NOTHING, "state": "off"}
         entry, target, streamer = self.hunts.get(campaign) or {}, self.target, self.streamer
         minutes = int(entry["minutes"]) if entry.get("minutes") else None
+        minutes = (self.started.get(campaign) or {}).get("minutes") or minutes  # what Twitch counted last goes first
         if target and streamer and target["id"] == campaign:
             watched = any(s["name"] == streamer.username for s in self.run.state.data.get("slots", []))
             told = self.told(target, streamer)
@@ -238,10 +242,30 @@ class DropHunter:
         return {**NOTHING, "state": self.outcome.get(campaign, "waiting"), "minutes": minutes}
 
     def campaigns(self):
-        """Campaigns of the chosen games, as long as no followed channel offers them anyway."""
+        """Campaigns of the chosen games and those already begun, as long as no followed channel offers them anyway."""
         wished = {fold(g) for g in self.settings()["hunt"]["games"]}
-        own = {c["id"] for s in self.followed() for c, _ in drops_filter.running(s)}
-        return [c for c in list(self.found.values()) if c["wish"] in wished and c["id"] not in own | self.finished()]
+        rows = {**self.started, **{i: c for i, c in list(self.found.items()) if c["wish"] in wished}}
+        gone = {c["id"] for s in self.followed() for c, _ in drops_filter.running(s)} | self.finished()
+        return [c for i, c in rows.items() if i not in gone and (c["ends_at"] or 10**12) > time.time()]
+
+    def remember(self):
+        """Notes which drops have begun, so that they are finished even if nobody you follow offers them any more."""
+        rewards = {o["id"] for o in self.status_file.offers} | self.status_file.completed()  # these are hunted anyway
+        started = {i: c for i, c in self.started.items() if i not in rewards | self.finished()
+                   and not drops_filter.claimed(i) and (c["ends_at"] or 10**12) > time.time()}
+        watched = [self.streamer] if self.streamer is not None and self.streamer.guest else []
+        for s in [*self.followed(), *watched]:
+            for campaign, drops in drops_filter.running(s):
+                key, game = campaign["id"], (campaign.get("game") or {}).get("displayName")
+                begun = key in started or any(drops_filter.progress(d) for d in drops)
+                if begun and game and fold(game) not in drops_filter.EVERYWHERE and key not in rewards | self.finished():
+                    minutes = drops_filter.progress(drops[0])
+                    before = started.get(key) or {}
+                    if minutes is None and before.get("reward") == drops[0]["name"]:
+                        minutes = before["minutes"]  # Twitch only names it while the drop is being watched
+                    started[key] = {**drops_filter.row(campaign, drops), "wish": None, "game": game, "categories": [game],
+                                    "channels": [], "text": "", "minutes": minutes}
+        self.started = started
 
     def games(self):
         return [{"name": g, "state": self.game_state.get(fold(g), [0, "unknown"])[1]} for g in self.settings()["hunt"]["games"]]
@@ -263,7 +287,7 @@ class DropHunter:
 
     def wanted(self):
         """Guests whose reward is still to be had. As soon as it is earned or gone, they leave the list in the panel."""
-        over = self.status_file.completed() | self.finished() | set(self.settings()["hunt"]["skip"])
+        over = self.status_file.completed() | self.status_file.paid() | self.finished() | set(self.settings()["hunt"]["skip"])
         return sorted({n for i, h in list(self.hunts.items()) if i not in over and (h.get("ends_at") or 10**12) > time.time()
                        for n in h.get("guests") or []})
 
@@ -283,9 +307,10 @@ class DropHunter:
         for h in self.hunts.values():
             h["failed"] = {n: t for n, t in h["failed"].items() if now - t < FAILED}
         gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"]), h.get("guests")] for i, h in self.hunts.items()]
-        if [gist, sorted(self.done)] != self.saved:
-            mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done, "visits": self.visits})
-            self.saved = [gist, sorted(self.done)]
+        gist = [gist, sorted(self.done), self.started]
+        if gist != self.saved:
+            mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done, "visits": self.visits, "started": self.started})
+            self.saved = gist
 
     def followed(self):
         miner = self.run.state.miner
@@ -609,6 +634,7 @@ class DropHunter:
         elif claimed or entry["minutes"] >= target["longest"]:  # Twitch mostly no longer lists what is complete
             self.done[target["id"]] = time.time()
             self.found.pop(target["id"], None)
+            self.started.pop(target["id"], None)
             self.hunts.pop(target["id"], None)
             self.stop()
         else:
@@ -652,6 +678,7 @@ class DropHunter:
         if not self.active(settings):
             self.stop()
             return
+        self.remember()
         self.refresh_games(miner.twitch, settings)
         self.refresh_suggestions(miner.twitch, settings)
         targets = self.targets(settings)

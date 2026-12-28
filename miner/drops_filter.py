@@ -303,16 +303,21 @@ def unknown(name):
     return time.time() - _answered.get(name, 0) > OUTDATED
 
 
+def row(campaign, drops):
+    """A campaign the way the drop hunter wants it. drops: the open ones, the shortest first."""
+    benefit = ((drops[0].get("benefitEdges") or [{}])[0] or {}).get("benefit") or {}
+    return {"id": campaign["id"], "campaign": campaign["name"], "reward": drops[0]["name"], "required": drops[0]["requiredMinutesWatched"],
+            "longest": drops[-1]["requiredMinutesWatched"],
+            "ends_at": round(max(parse_time(d["endAt"]).timestamp() for d in drops)), "picture": benefit.get("imageAssetURL")}
+
+
 def details(twitch, login, game):
     """Open watch-time campaigns of a channel for a game, for the drop hunter."""
     rows = []
     for c in _ask(twitch, login) or []:
         drops = sorted((d for d in c.get("timeBasedDrops") or [] if _open(d)), key=lambda d: d["requiredMinutesWatched"])
         if drops and matches(c, game):
-            benefit = ((drops[0].get("benefitEdges") or [{}])[0] or {}).get("benefit") or {}
-            rows.append({"id": c["id"], "campaign": c["name"], "reward": drops[0]["name"], "required": drops[0]["requiredMinutesWatched"],
-                         "longest": drops[-1]["requiredMinutesWatched"],
-                         "ends_at": round(max(parse_time(d["endAt"]).timestamp() for d in drops)), "picture": benefit.get("imageAssetURL")})
+            rows.append(row(c, drops))
     return rows
 
 

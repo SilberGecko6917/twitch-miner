@@ -171,7 +171,7 @@ The miner works without these steps. With them it collects more and loses nothin
    - *Drops* next: they expire. Only drops you get by watching count, and only one slot is used for them.
    - *Order* last: fills what is left. Without this rule slots stay empty.
 
-4. **Leave the drop hunter on** (Drops). Some rewards only exist on certain channels. The miner looks for one that takes part and watches it as a guest: no chat, no bets, only the slot for drops, and never before a pending streak. Skip rewards you do not want. You can choose which languages it prefers, and let it suggest games that have drops right now.
+4. **Leave the drop hunter on** (Drops). Some rewards only exist on certain channels. The miner looks for one that takes part and watches it as a guest: no chat, no bets, only the slot for drops, and never before a pending streak. It also finishes drops you have begun when the channel stops showing the game. Skip rewards you do not want. You can choose which languages it prefers, and let it suggest games that have drops right now.
 
 5. **Turn bets off or keep them small** (Bets). Honestly: you play against the other viewers and **can lose points, also in the long run**. No filter changes that for sure. New installations start with bets off. If you want them anyway:
 

@@ -40,6 +40,9 @@ CHANNEL = re.compile(r"(?<![\w/.:\-])/([a-z0-9_]{3,25})(?![\w/]|\.\w)", re.I)
 NOT_A_CHANNEL = {"drops", "directory", "downloads", "inventory", "settings", "turbo"}
 # "... in the following Categories: A, B, C" or "Participating categories include: A, B, C"
 CATEGORIES = re.compile(r"categor(?:y|ies)(?:\s+include)?\s*:\s*([^\n]+)", re.I)
+# "Buy a sub to earn a Great Ball": the watch time only counts once the subscription is there. The name follows directly,
+# because one summary can describe several rewards
+PAID = r"\b(?:buy|purchase|gift)\b[^.\n]{0,60}?\bsub\w*[^.\n]{0,60}?\bto (?:earn|get|receive|unlock) (?:an? |the )?%s\b"
 WARN = 6 * 3600  # seconds between two warnings that Twitch refuses the request for the session
 TRACE = 1_000_000  # bytes, after that the trace starts over and the old one is kept once
 # What twitch.tv itself asks for the progress of the drop on the channel you are watching
@@ -101,6 +104,11 @@ def categories_in(text):
     return [n for n in dict.fromkeys(names) if n]
 
 
+def needs_sub(text, reward):
+    """Does the description say that this reward takes a subscription first? The goals Twitch names leave that out."""
+    return bool(reward and re.search(PAID % re.escape(reward), text or "", re.I))
+
+
 def offers(campaigns):
     """Running rewards that only need watch time."""
     rows, now = [], time.time()
@@ -118,6 +126,7 @@ def offers(campaigns):
                 "id": c.get("id"), "picture": _reward_picture(c, r), "campaign": c.get("name") or "Campaign",
                 "reward": r.get("name") or c.get("name") or "Reward", "game": _game(c), "categories": categories,
                 "required": goal["minuteWatchedGoal"], "ends_at": end, "channels": channels_in(summary),
+                "paid": needs_sub(f"{summary}\n{c.get('instructions') or ''}", r.get("name")),
                 "text": textwrap.shorten(summary, 300, placeholder=" …"),
             })
     return rows
@@ -247,9 +256,13 @@ class DropsStatus:
         """Ids of the campaigns whose reward is earned."""
         return {e.get("campaign_id") for e in self.stock if e["kind"] == "reward"}
 
+    def paid(self):
+        """Ids of the rewards that take a subscription first. Once it is there, Twitch lists them with their progress."""
+        return {o["id"] for o in self.offers if o.get("paid") and not quests.groups(o["id"], o["campaign"], o["reward"])}
+
     def open_offers(self):
-        completed = self.completed()
-        return [o for o in self.offers if o["id"] not in completed and (o["ends_at"] or 10**12) > time.time()]
+        over = self.completed() | self.paid()
+        return [o for o in self.offers if o["id"] not in over and (o["ends_at"] or 10**12) > time.time()]
 
     def available(self):
         """What is not completed yet, first what can be had on channels of your own list."""
