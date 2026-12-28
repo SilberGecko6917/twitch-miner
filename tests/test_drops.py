@@ -352,6 +352,12 @@ for group, expected in [
         (quest(20, status="CLAIMABLE", repeat=whole, grantCount=7), (20, False))]:
     assert state(group) == expected, (group, state(group), expected)
 assert not quests.parse([None, {"id": "q"}, {"id": "q", "rewardGroups": [None, {**quest(), "self": None}, quest(required=0)]}])
+in_progress(quest(20, repeat=whole, grantCount=2, currentWindow={"expiresAt": when(1)}))
+quests.load_account(net)
+assert quests.finished("q", "", "")[0]
+CLOCK[0] += 61
+assert not quests.finished("q", "", "")[0] and quests.rows()[0]["minutes"] == 0, "the new day counts without a new answer"
+quests._answers.clear()
 ok("groups that repeat, are full, earned or over are told apart")
 # --- Rewards still to be earned -------------------------------------------
 for text, expected in {

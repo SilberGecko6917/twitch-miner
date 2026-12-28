@@ -367,6 +367,24 @@ assert len(seen) == 1 and hunt("ghost")["state"] == "watching", seen
 ok("not completed after the minutes plus 10: two more channels, then a pause of 12 hours, then again")
 assert sum(1 for k, _ in world.asked if k == "DropHunter") < 60, "one search every 5 minutes at most"
 
+# --- A reward that only opens after another one ---------------------------
+scene()
+play(125)
+assert hunt("ghost")["state"] == "paused" and hunter.hunts["ghost"]["resting"] == "unlisted"
+world.quests = {"ViewerRewardDropInventory": {"data": {"currentUser": {"inventory": {"viewerRewardDropCampaignsInProgress": [
+    {"id": "ghost", "name": "Campaign ghost", "rewardGroups": [group("g9", "Next one", 0)]}]}}}}}
+quests.load_account(miner.twitch)
+assert play(1) and hunt("ghost")["state"] == "watching"
+hunter.pause(hunter.target, hunter.hunt("ghost"))
+quests.load_account(miner.twitch)
+assert not play(3) and hunt("ghost")["state"] == "paused", "a listed reward that does not move keeps its pause"
+quests._answers.clear()
+world.quests = {}
+scene()
+play(5)
+seen = {hunter.streamer.username: 5}
+ok("a pause ends when Twitch lists the reward for the first time")
+
 # --- Restart --------------------------------------------------------------
 before, where = hunt("ghost")["minutes"], next(iter(seen))
 world.live["bigger"] = {"game": "Chess", "viewers": 10**6, "language": "DE", "campaigns": ["ghost"]}

@@ -120,13 +120,14 @@ def load_channel(twitch, channel_id):
 
 
 def rows():
-    """All known groups. What the account query says goes before the answer for a single channel."""
-    found = {}
+    """All known groups. What the account query says goes before the answer for a single channel.
+    A day that is over since the last answer counts as over, without waiting for the next one."""
+    found, now = {}, time.time()
     for source in ("channel", "account"):
         when, groups = _answers.get(source, (0, []))
-        if time.time() - when <= FRESH:
+        if now - when <= FRESH:
             found.update((g["id"], g) for g in groups)
-    return list(found.values())
+    return [{**g, "open": True, "minutes": 0, "again": None} if g["again"] and g["again"] <= now else g for g in found.values()]
 
 
 def group(key):

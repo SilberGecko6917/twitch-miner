@@ -188,7 +188,7 @@ class DropHunter:
             told = self.told(target, streamer)
             return {"state": "watching" if watched else "waiting", "channel": streamer.username, "minutes": int(entry.get("minutes", 0)) if told is None else told, "until": None}
         if (entry.get("paused_until") or 0) > now:
-            return {**NOTHING, "state": "resting" if entry.get("resting") else "paused", "until": entry["paused_until"]}
+            return {**NOTHING, "state": "resting" if entry.get("resting") == "quest" else "paused", "until": entry["paused_until"]}
         offer = next((o for o in self.status_file.offers if o["id"] == campaign), None)
         if offer and not offer["channels"] and not offer.get("categories"):
             return {**NOTHING, "state": "impossible"}
@@ -560,7 +560,10 @@ class DropHunter:
         return (entry["paused_until"] or 0) > time.time()
 
     def pause(self, target, entry):
-        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=None)
+        # Some rewards only open after another one is earned. Until then Twitch does not list them, and the pause
+        # ends once it does, see resting()
+        listed = quests.groups(target["id"], target["campaign"], target["reward"])
+        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=None if listed else "unlisted")
         self.stop(f"{self.title(target)} did not work out, pausing for {PAUSE // 3600} hours")
 
     def tick(self, miner):
