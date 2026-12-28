@@ -55,7 +55,8 @@ const grid = (lo, hi, step, L, W, Y) => Array.from({ length: Math.round((hi - lo
 
 /**
  * Plot that adapts to its size and can be explored with mouse, finger and keys.
- * draw(data, width, height) → { image, spots: [{ x, value, text, tip: () => nodes, reach }], stops: [index, …], show(spot | null) }
+ * x: where the pointer finds a spot, at: where it is on the line if that is somewhere else.
+ * draw(data, width, height) → { image, spots: [{ x, at, value, text, tip: () => nodes, reach }], stops: [index, …], show(spot | null) }
  */
 function plot(name, draw) {
   const image = h('div', { class: 'chart-plot' }), tip = h('div', { class: 'chart-tip', hidden: true });
@@ -67,7 +68,7 @@ function plot(name, draw) {
     const s = d?.spots[i]; if (!s) return hide();
     if (s.value !== chosen || tip.hidden) { tip.replaceChildren(...[s.tip()].flat(9).filter(Boolean)); tip.hidden = false; }
     chosen = s.value; d.show(s); announce(i);
-    const W = el.clientWidth, w = tip.offsetWidth; tip.style.left = `${Math.max(0, Math.min(W - w, s.x > W / 2 ? s.x - w - 16 : s.x + 16))}px`;
+    const W = el.clientWidth, w = tip.offsetWidth, x = s.at ?? s.x; tip.style.left = `${Math.max(0, Math.min(W - w, x > W / 2 ? x - w - 16 : x + 16))}px`;
   };
   const nearest = (distance) => d.spots.reduce((best, s, i) => { const n = distance(s); return n < best[1] ? [i, n] : best; }, [0, Infinity])[0];
   const under = (e) => { const x = e.clientX - el.getBoundingClientRect().left; return nearest((s) => Math.abs(s.x - x) - (s.reach ?? 0)); };
@@ -214,7 +215,7 @@ const drawHistory = () => plot(t('common.chart.history'), ({ points, marks, unti
       return { x: X(p.x), y: Y(p.y), value: p.x, text: t('common.chart.pointAt', { when: dateTime(p.x), what: [inPoints(p.y), ...from.map(([, name, n]) => `${name} ${signed(n)}`)].join(', ') }),
         tip: () => [h('b', {}, inPoints(p.y)), h('span', { class: 'quiet' }, [dateTime(p.x), why].filter(Boolean).join(' · ')), from.length > 0 && h('div', { class: 'chart-tip-values' }, from.map(([k, name, n]) => [h('i', { class: `swatch src-${k}` }), h('b', {}, amount(n)), h('span', {}, name)]))] };
     }),
-    ...groups.map((g) => { const at = g.marks.at(-1).x, n = g.marks.length, balance = inPoints(balanceAt(at)); return { x: g.x, y: Y(balanceAt(at)), value: at, reach: 10, mark: true, text: t('common.chart.pointAt', { when: dateTime(at), what: [balance, ...g.marks.map(markText)].join(', ') }),
+    ...groups.map((g) => { const at = g.marks.at(-1).x, n = g.marks.length, balance = inPoints(balanceAt(at)); return { x: g.x, at: X(at), y: Y(balanceAt(at)), value: at, reach: 10, mark: true, text: t('common.chart.pointAt', { when: dateTime(at), what: [balance, ...g.marks.map(markText)].join(', ') }),
       tip: () => [h('b', {}, balance), h('span', { class: 'quiet' }, n > 1 ? t('common.chart.range', { from: dateTime(g.marks[0].x), to: dateTime(at) }) : dateTime(at)), g.marks.slice(-most).map(markRow), n > most && h('span', { class: 'quiet' }, t('common.chart.before', { count: n - most }))] }; }),
     { x: X(x1), y: Y(points.at(-1).y), value: x1, text: t('common.chart.pointAt', { when: t('common.chart.now'), what: inPoints(points.at(-1).y) }), tip: () => [h('b', {}, inPoints(points.at(-1).y)), h('span', { class: 'quiet' }, t('common.chart.now'))] },
   ].sort((a, b) => a.x - b.x);
@@ -225,7 +226,7 @@ const drawHistory = () => plot(t('common.chart.history'), ({ points, marks, unti
   const ticks = timeTicks(x0, x1, Math.max(2, Math.floor((W - L) / 56))).filter(([at]) => X(at) < W - 52 && X(at) > L + 12);
   return { spots, stops, image: svg('svg', { width: W, height: H, 'aria-hidden': 'true' }, grid(lo, hi, step, L, W, Y), ticks.map(([at, text]) => svg('text', { x: X(at), y: H - 8, 'text-anchor': 'middle' }, text)), svg('text', { class: 'chart-now', x: W, y: H - 8, 'text-anchor': 'end' }, t('common.chart.now')),
     svg('path', { class: 'chart-area', d: `${line}V${GROUND}H${L}Z` }), svg('path', { class: 'chart-line', d: line }), svg('circle', { class: 'chart-end', cx: X(x1), cy: Y(points.at(-1).y), r: 4 }), badges, pointer),
-  show: (s) => { pointer.setAttribute('visibility', s ? 'visible' : 'hidden'); if (!s) return; thread.setAttribute('x1', s.x); thread.setAttribute('x2', s.x); dot.setAttribute('cx', s.x); dot.setAttribute('cy', s.y); } };
+  show: (s) => { pointer.setAttribute('visibility', s ? 'visible' : 'hidden'); if (!s) return; const x = s.at ?? s.x; thread.setAttribute('x1', x); thread.setAttribute('x2', x); dot.setAttribute('cx', x); dot.setAttribute('cy', s.y); } };
 });
 /** The chart grows with its lanes, so the line keeps its height. */
 export function historyLine() {
