@@ -17,6 +17,8 @@ from datetime import datetime
 
 FRESH = 7 * 60   # seconds an answer counts, longer than the pause between two when nothing is watched
 WARN = 6 * 3600  # seconds between two warnings that Twitch refuses a request
+KNOWN = {"id", "name", "self", "rewards", "progressCriteria", "categories", "repeatableConfig", "requirements", "status", "currentMinutesWatched",
+         "currentWindow", "grantCount", "nextEligibleAt", "earnedReward", "imageURL", "__typename"}  # not repeated in the trace
 EARNED = {"CLAIMABLE", "CLAIMED", "FULFILLED"}
 
 
@@ -83,7 +85,10 @@ def _group(campaign, group, now):
         minutes = 0 if is_open else required
     names = [r.get("name") for r in group.get("rewards") or [] if isinstance(r, dict) and r.get("name")]
     return {"campaign": campaign.get("id"), "title": campaign.get("name"), "id": group["id"], "names": names or [group.get("name")],
-            "raw": {"minutes": own.get("currentMinutesWatched"), "repeat": repeat, "window": window, "next": own.get("nextEligibleAt")},
+            "raw": {"minutes": own.get("currentMinutesWatched"), "repeat": repeat, "window": window, "next": own.get("nextEligibleAt"),
+                    # Whatever else Twitch says about the group, for example that you have to choose it first
+                    "more": {k: v for k, v in group.items() if k not in KNOWN}, "progress": {k: v for k, v in own.items() if k not in KNOWN},
+                    "criteria": {k: v for k, v in criteria.items() if k not in KNOWN}},
             "required": required, "minutes": minutes, "open": is_open, "status": status, "grants": grants,
             "again": again if again and again > now and not last else None,
             "games": {_fold(c.get(k)) for c in criteria.get("categories") or [] if isinstance(c, dict) for k in ("displayName", "name")} - {""}}

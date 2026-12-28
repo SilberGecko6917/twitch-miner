@@ -359,6 +359,8 @@ assert quests.finished("q", "", "")[0]
 CLOCK[0] += 61
 assert not quests.finished("q", "", "")[0] and quests.rows()[0]["minutes"] == 0, "the new day counts without a new answer"
 quests._answers.clear()
+(row,) = quests.parse([{"id": "q", "name": "Evolutions", "rewardGroups": [{**quest(), "lane": {"id": "water"}}]}])
+assert row["raw"]["more"] == {"lane": {"id": "water"}} and "self" not in row["raw"]["more"] and row["raw"]["criteria"] == {"requirementType": "WATCH"}, row["raw"]
 ok("groups that repeat, are full, earned or over are told apart")
 # --- Rewards still to be earned -------------------------------------------
 for text, expected in {
