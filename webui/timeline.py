@@ -1,5 +1,7 @@
 """Points history of a channel: thinned out readings and marks for the chart."""
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 LIMIT = 600
 QUIET_LIMIT = 40  # marks per frequent kind (bonus, watch, spent): several in a row become one
@@ -60,6 +62,20 @@ def bundle(marks, start, end):
     for group in groups.values():
         amount = sum(m["amount"] for m in group)
         out.append({**group[-1], "text": signed(amount), "amount": amount, "count": len(group)})
+    return out
+
+
+def refunds(data, zone):
+    """Refunded stakes: [(day, points)]. Only those whose stake is in the history too, the rest would be a guess."""
+    series = sorted((p for p in _list(data, "series") if isinstance(p.get("y"), (int, float))), key=lambda p: p["x"])
+    out, stakes = [], []
+    for before, p in zip(series, series[1:]):
+        change = p["y"] - before["y"]
+        if p.get("z") == "Spent":
+            stakes.append(-change)
+        elif p.get("z") == "Refund" and change > 0 and change in stakes:
+            stakes.remove(change)
+            out.append((datetime.fromtimestamp(p["x"] / 1000, ZoneInfo(zone)).date().isoformat(), change))
     return out
 
 

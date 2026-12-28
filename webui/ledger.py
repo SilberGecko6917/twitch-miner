@@ -16,17 +16,23 @@ KINDS = {"WATCH": "watch", "CLAIM": "claim", "WATCH_STREAK": "streak", "RAID": "
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def totals(streamer):
-    """Counters of a channel since the start: source -> [points, times]."""
+def totals(streamer, refund="other"):
+    """Counters of a channel since the start: source -> [points, times].
+
+    A stake is never reported, it is only missing in the balance and so part of the rest. A refund gives it
+    back: its points belong to the rest as well, so that both cancel out. refund="bets" counts as before.
+    """
     out = {}
     for reason, h in streamer.get("history", {}).items():
-        entry = out.setdefault(KINDS.get(reason, "other"), [0, 0])
-        entry[0] += h["amount"]
-        entry[1] += h["counter"]
+        kind = KINDS.get(reason, "other")
+        out.setdefault(kind, [0, 0])[1] += h["counter"]
+        out.setdefault(refund if reason == "REFUND" else kind, [0, 0])[0] += h["amount"]
     # The rest: open stakes, redeemed rewards, points you earned yourself
     rest = streamer.get("gained", 0) - sum(h["amount"] for h in streamer.get("history", {}).values())
     if rest:
         out.setdefault("other", [0, 0])[0] += rest
+    if out.get("other") == [0, 0]:
+        del out["other"]
     return out
 
 
@@ -47,10 +53,11 @@ class Ledger:
         if not self._usable(self.now):
             if self.now is not None:
                 mc.set_aside(self.file)
-            self.now = {"session": None, "seen": {}, "day": None, "data": {}}
+            self.now = {"session": None, "seen": {}, "day": None, "data": {}, "refunds": True}
         self.past = {}  # finished days do not change any more
         self.watched = {}  # channel -> time of the last points for watching
         self.now.setdefault("done", [])
+        self.now.setdefault("refunds", False)  # False: still counts refunds as won, see move_refunds()
         self.now.setdefault("guests", [])  # channels only watched for a drop, see drop_hunter.py
 
     @staticmethod
@@ -113,7 +120,7 @@ class Ledger:
             if session and marked != now["guests"]:
                 now["guests"], changed = marked, True
             for s in [*state.get("streamers", []), *guests] if session else []:
-                current, seen = totals(s), now["seen"].get(s["name"], {})
+                current, seen = totals(s, "other" if now["refunds"] else "bets"), now["seen"].get(s["name"], {})
                 if current == seen:
                     continue
                 delta = {}
@@ -128,6 +135,39 @@ class Ledger:
                 changed = True
             if changed:
                 mc.write_json(str(self.file), now)
+
+    def move_refunds(self, sessions, found):
+        """Once, for ledgers from before: takes refunds out of the bets, where they looked like a win.
+
+        found: [(channel, day, points)] from the points history. sessions: the current run and the ended ones.
+        Call it right after update(), so that everything until now is booked the old way.
+        """
+        def move(row, points):
+            for kind, change in (("bets", -points), ("other", points)):
+                old = row.get(kind, [0, 0])
+                row[kind] = [old[0] + change, old[1]]
+
+        with self.lock:
+            now, days = self.now, {}
+            for name, day, points in found:
+                if day != now["day"] and day not in days:
+                    path = self.folder / f"{day}.json"
+                    days[day] = mc.read_json(path) or {} if path.exists() else {}
+                row = (now["data"] if day == now["day"] else days[day]).get(name, {})
+                if "bets" in row:
+                    move(row, points)
+            run = next((s for s in sessions if s.get("started") and s["started"] == now["session"]), {})
+            for s in [*run.get("streamers", []), *run.get("guests", [])]:
+                points = s["history"].get("REFUND", {}).get("amount", 0)
+                if points and s["name"] in now["seen"]:
+                    move(now["seen"][s["name"]], points)
+            # First the mark, then the past days: if writing fails, a day stays as it was instead of being moved twice
+            now["refunds"] = True
+            mc.write_json(str(self.file), now)
+            for day, data in days.items():
+                if data:
+                    mc.write_json(str(self.folder / f"{day}.json"), data)
+                self.past.pop(day, None)
 
     def watching(self, minutes=11):
         """Channels that gave points for watching lately (due every 5 minutes)."""

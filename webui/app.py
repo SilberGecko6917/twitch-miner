@@ -561,11 +561,17 @@ PERIODS = {"today": 1, "7": 7, "30": 30, "all": None}
 
 
 def book_points():
-    zone = current_settings()["logger"]["time_zone"]
+    settings = current_settings()
+    zone = settings["logger"]["time_zone"]
     # The order matters: the miner writes the final reading before the new run shows up
     state = mc.read_json(STATE, {}) or {}
-    ledger.finish(mc.read_json(SESSIONS, []) or [], zone, state.get("started"))
+    sessions = mc.read_json(SESSIONS, []) or []
+    ledger.finish(sessions, zone, state.get("started"))
     ledger.update(state, zone)
+    if not ledger.now["refunds"]:
+        ledger.move_refunds([state, *sessions], [
+            (file.stem, *found) for file in sorted((ANALYTICS / settings["username"]).glob("*.json"))
+            for found in timeline.refunds(mc.read_json(file, {}), zone)])
 
 
 def keep_books():

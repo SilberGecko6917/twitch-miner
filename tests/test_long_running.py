@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -807,6 +808,65 @@ def midnight():
     assert book.rows(7)[0] == {} and book.rows(30)[0]["a"]["watch"][0] == 12340
     book.update(session(2000, 10), ZONE)
     assert book.rows(1)[0]["a"]["watch"] == [10, 1]
+
+
+def bet_session(start, balance, refund=0, count=0, bets=0, watch=100):
+    """balance: change since the start. refund and count: as the library leaves them after a refunded bet."""
+    history = {"WATCH": {"amount": watch, "counter": watch // 10}}
+    if refund:
+        history["REFUND"] = {"amount": refund, "counter": count}
+    if bets or not count and refund:
+        history["PREDICTION"] = {"amount": bets, "counter": 1}
+    return {"started": start, "streamers": [{"name": "a", "gained": balance, "history": history}]}
+
+
+@case("a refunded bet is neither a win nor a loss, also across a restart")
+def refund():
+    ledger, book, day, _ = book_with_clock("points")
+    book.update(bet_session(1000, 100 - 448), ZONE)
+    assert book.rows(1)[0]["a"]["other"] == [-448, 0], "an open stake"
+    book.update(bet_session(1000, 100, 448, 1), ZONE)  # the points are back, the result follows a moment later
+    book.update(bet_session(1000, 100, 448, 0), ZONE)
+    row = book.rows(1)[0]["a"]
+    assert row["bets"] == [0, 1] and row["other"] == [0, 0] and row["watch"] == [100, 10], row
+    # Staked before the restart, refunded after it: the new run starts without the stake
+    book.update(bet_session(1000, 100 - 200, 448, 0), ZONE)
+    book.update(bet_session(2000, 100 + 200, 200, 1), ZONE)
+    row = book.rows(1)[0]["a"]
+    assert row["bets"][0] == 0 and row["other"][0] == 0 and row["watch"] == [200, 20], row
+
+
+@case("refunds that were booked as a win are moved once, wins and losses stay")
+def move_refunds():
+    import timeline
+    import miner_config as mc
+    ledger, _, day, folder = book_with_clock("points")
+    at = lambda text: datetime.fromisoformat(text + "+01:00").timestamp() * 1000  # noqa: E731
+    history = {"series": [
+        {"x": at("2026-12-20T12:00"), "y": 1000, "z": "Watch"},
+        {"x": at("2026-12-20T23:20"), "y": 552, "z": "Spent"}, {"x": at("2026-12-20T23:40"), "y": 1000, "z": "Refund"},
+        {"x": at("2026-12-21T09:00"), "y": 900, "z": "Spent"}, {"x": at("2026-12-21T09:10"), "y": 1000, "z": "Refund"},
+        {"x": at("2026-12-21T09:30"), "y": 1777, "z": "Refund"}]}  # its stake is unknown
+    found = timeline.refunds(history, ZONE)
+    assert found == [("2026-12-20", 448), ("2026-12-21", 100)], found
+    # As an older version left it: 700 won on the first day, a refund of 100 in the current run
+    mc.write_json(str(folder / "2026-12-20.json"), {"a": {"watch": [50, 5], "bets": [1148, 2], "other": [-448, 0]}, "b": {"bets": [9, 1]}})
+    mc.write_json(str(folder / "current.json"), {
+        "session": 1000, "day": "2026-12-21", "seen": {"a": {"watch": [100, 10], "bets": [100, 1], "other": [-100, 0]}},
+        "data": {"a": {"watch": [100, 10], "bets": [100, 1], "other": [-100, 0]}}})
+    book, now = ledger.Ledger(folder), bet_session(1000, 110, 100, 0, watch=110)
+    book.rows(None)  # the past day is in memory already
+    book.update(now, ZONE)
+    assert not book.now["refunds"] and book.rows(1)[0]["a"]["bets"] == [100, 1], "until then it counts as before"
+    book.move_refunds([now], [("a", *f) for f in found] + [("nobody", "2026-12-20", 5), ("a", "2026-12-01", 5)])
+    for book in (book, ledger.Ledger(folder)):
+        for _ in range(2):
+            book.update(now, ZONE)
+        days = book.daily(7)["days"]
+        assert book.now["refunds"] and days["2026-12-20"] == {"watch": [50, 5], "bets": [709, 3], "other": [0, 0]}, days
+        assert days["2026-12-21"] == {"watch": [110, 11], "bets": [0, 1], "other": [0, 0]}, days
+    assert not (folder / "2026-12-01.json").exists()
+    assert ledger.Ledger(folder.parent / "fresh").now["refunds"], "a new ledger has nothing to move"
 
 
 # --- Smaller things -------------------------------------------------------
