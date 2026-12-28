@@ -556,12 +556,50 @@ world.live = {"c1": {"game": "Chess", "viewers": 50}}
 scene()
 hunter.hunt("great")["guests"] = ["c1"]
 assert status.paid() == {"great"} and [t["id"] for t in hunter.targets(hunter.settings())] == ["poke"] and hunter.wanted() == []
+status.write(miner)
+poke, great = mc.read_json(str(status.file))["available"]
+assert (poke["id"], poke["check"]["state"], great["id"], great["hunt"]["state"], [r["key"] for r in great["check"]["reasons"]]) == ("poke", "ok", "great", "paid", ["subscription"]), great
 twitch_says(group("g1", "Prize great", 0))
 world.quests["ViewerRewardDropInventory"]["data"]["currentUser"]["inventory"]["viewerRewardDropCampaignsInProgress"][0]["id"] = "great"
 quests.load_account(miner.twitch)
 assert status.paid() == set(), "bought: Twitch lists its progress"
 quests._answers.clear()
 ok("a reward that takes a subscription first is left alone until Twitch lists its progress")
+
+# --- Twitch counts nothing: the panel says so -----------------------------
+world = World()
+world.rewards = [world.reward("evo", 20, categories=["Chess"])]
+world.live = {f"c{i}": {"game": "Chess", "viewers": 50 - i} for i in range(4)}
+scene()
+days = {"repeatableTimes": 3, "resetIntervalSeconds": 86400, "shouldCompleteAllRepeatsToEarn": True}
+evo = group("g1", "Prinplup", 0)
+evo["progressCriteria"]["repeatableConfig"] = days
+twitch_says(evo)
+for q in world.quests.values():
+    q["data"]["currentUser"]["inventory"]["viewerRewardDropCampaignsInProgress"][0]["id"] = "evo"
+
+
+def watch(minutes):
+    for _ in range(minutes):
+        play(1)
+        status.load_sessions(miner)
+        quests.load_account(miner.twitch)
+    status.write(miner)
+    return mc.read_json(str(status.file))["available"][0]
+
+
+row = watch(12)
+assert row["check"]["reasons"] == [{"key": "choose", "name": "Prinplup", "channels": 1}], row
+row = watch(25)
+assert row["hunt"]["state"] == "paused" and row["check"]["reasons"][0]["channels"] == 3 and row["check"]["state"] == "you", row
+assert drop_hunter.DropHunter(run, status).entry("evo")["still"]["channels"] == ["c0", "c1", "c2"], "survives a restart"
+status.hunter = hunter
+evo["self"]["currentMinutesWatched"] = 2
+quests.load_account(miner.twitch)
+status.write(miner)
+assert mc.read_json(str(status.file))["available"][0]["check"]["reasons"] == []
+quests._answers.clear()
+ok("if Twitch counts nothing on several channels, the panel says so until it moves")
 
 # --- Preferred languages --------------------------------------------------
 world = World()

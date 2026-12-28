@@ -15,7 +15,7 @@ export default {
   own: {
     sync: 'Channel sync active: {count} channels, the follow list is checked every {minutes} minutes', noChannels: 'No channels yet: the miner waits until you follow somebody on Twitch or add a channel in the panel',
     channelNew: 'New channel: {name} ({points} points)', channelRemoved: 'Channel removed: {name}', channelBack: 'Channel active again: {name}', channelRenamed: 'Channel renamed: {name} is now {to}', channelGone: 'Channel {name} does not exist or is banned',
-    channelFailed: '{name} could not be added, the next attempt follows', syncFailed: 'The channel list could not be updated, the next attempt follows', playbackBack: '{name} is playing again', dropsNoImages: 'Twitch does not send images for drops right now',
+    channelFailed: '{name} could not be added, the next attempt follows', syncFailed: 'The channel list could not be updated, the next attempt follows', playbackBack: '{name} is playing again', dropsNoAccount: 'Twitch no longer says whether a game account is linked', dropsNoImages: 'Twitch does not send images for drops right now',
     followsFailed: 'The follow list could not be loaded, the channels stay as they are', followsRetry: 'The follow list was not loaded, next attempt in {count} seconds', settings: 'New settings applied',
     dropFound: 'Watch-time drop found, gets priority: {campaign}', dropNothing: 'Drop campaign without open watch-time drops, ignored: {campaign}', dropStuck: 'Drop makes no progress after {count} minutes, ignored: {campaign}',
     dropReceived: 'Drop received: {drop}', rewardDone: 'Reward completed, pick it up on Twitch: {reward}', dropRefused: 'Drop {drop} cannot be claimed, Twitch says: {status}. Maybe your game account has to be connected first.',

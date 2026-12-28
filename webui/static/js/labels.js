@@ -91,6 +91,7 @@ const OWN_LINES = [
   [/^Channel (\S+) could not be added/, 'channelFailed', ['name']],
   [/^Channel sync failed/, 'syncFailed'],
   [/^Stream playback of (\S+) recovered/, 'playbackBack', ['name']],
+  [/^Drops filter: Twitch no longer knows one of the fields, the panel/, 'dropsNoAccount'],
   [/^Drops filter: Twitch no longer knows one of the fields/, 'dropsNoImages'],
   [/^Follow list not loaded, next attempt in (\d+) seconds/, 'followsRetry', ['count']],
   [/^New settings applied$/, 'settings'],

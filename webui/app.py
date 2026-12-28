@@ -477,7 +477,7 @@ def drops():
     earned = [{"key": None, "watched": [], **r, "redeemed": r.get("key") in redeemed} for r in earned]
     known = {g["name"].casefold(): g for g in data.get("games", [])}
     games = [known.get(g.casefold()) or {"name": g, "state": "unknown"} for g in wish["games"]]
-    return jsonify(updated=data.get("updated"), active=current("active"), available=available, earned=earned[:60],
+    return jsonify(updated=data.get("updated"), twitch=data.get("twitch"), active=current("active"), available=available, earned=earned[:60],
                    suggestions=data.get("suggestions") if wish["suggest"] else None,
                    games=[{**g, "name": name} for g, name in zip(games, wish["games"])])
 

@@ -165,10 +165,11 @@ answers["d"] = [{"broken": 1, "timeBasedDrops": [{"requiredMinutesWatched": 5}]}
 assert check(s) == [] and messages[-1][0] == "ERROR"
 ok("no answer from Twitch: the last one counts. Unexpected answer: no priority")
 questions.clear()
-net.refuse = 1
+net.refuse = 2
 answers["d"] = [campaign("there", drop(60))]
-assert check(s) == ["there"] and len(questions) == 2 and "imageAssetURL" not in questions[1]["query"] and "game { id displayName }" in questions[1]["query"]
-assert check(s) == ["there"] and len(questions) == 3
+assert check(s) == ["there"] and len(questions) == 3 and "isAccountConnected" not in questions[1]["query"] and "imageAssetURL" in questions[1]["query"]
+assert "imageAssetURL" not in questions[2]["query"] and "game { id displayName }" in questions[2]["query"]
+assert check(s) == ["there"] and len(questions) == 4
 ok("if Twitch refuses the request with images, it goes on without")
 net.refuse, df._query = 0, 0
 
@@ -196,7 +197,7 @@ d = mc.read_json(str(run.RUNTIME / "drops.json"))
 assert d["updated"] is None and d["earned"] == []
 assert [(r["campaign"], r["name"], r["required"], r["minutes"], r["channel"]) for r in d["active"]] == [
     ("shared", "Drop 60", 60, None, "y"), ("only-y", "Drop 30", 30, None, "y"), ("only-y", "Drop 120", 120, 22, "y")], d["active"]
-assert set(d["active"][0]) == {"campaign", "game", "name", "required", "minutes", "channel", "ends_at", "image"}
+assert set(d["active"][0]) == {"campaign", "game", "name", "required", "minutes", "channel", "ends_at", "image", "check"}
 assert d["active"][1]["image"] == "/dropimg/" + "a" * 32 and d["active"][0]["image"] is None and d["active"][0]["ends_at"] == 4070908800
 ok("active: the watched channel per campaign, never 0 minutes")
 
@@ -387,7 +388,7 @@ net.offers = [offer("free", until="2090-01-01T00:00:00Z", text="Watch any channe
 status.load_inventory(net), status.load_offers(net), status.write(miner)
 a = mc.read_json(str(run.RUNTIME / "drops.json"))["available"]
 assert [z["reward"] for z in a] == ["Prize follow", "Prize free", "Prize foreign"], a
-assert set(a[0]) == {"id", "kind", "campaign", "reward", "game", "categories", "required", "ends_at", "channels", "text", "image", "followed"}
+assert set(a[0]) == {"id", "kind", "campaign", "reward", "game", "categories", "required", "ends_at", "channels", "text", "image", "followed", "check"}
 assert a[0] == {**a[0], "id": "follow", "kind": "reward", "categories": ["Chain Reactor"], "campaign": "Campaign follow", "game": "Chain Reactor", "required": 15, "channels": ["moon_pickle"], "followed": True, "image": None}
 assert not a[1]["followed"] and a[1]["channels"] == [] and 280 < len(a[1]["text"]) <= 300 and a[2]["channels"] == ["who_is_this"] and not a[2]["followed"]
 ok("available: only running watch-time rewards, without subscriptions and completed ones, own channels first")

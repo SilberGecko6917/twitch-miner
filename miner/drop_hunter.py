@@ -157,7 +157,7 @@ class DropHunter:
         data = mc.read_json(str(FILE), {})
         data = data if isinstance(data, dict) else {}
         limit = time.time() - FORGET
-        # campaign -> {minutes, tries, failed: {channel: when}, paused_until, channel, guests, ends_at, at}
+        # campaign -> {minutes, tries, failed: {channel: when}, paused_until, channel, guests, ends_at, still, at}
         self.hunts = {i: h for i, h in (data.get("hunts") or {}).items() if isinstance(h, dict) and h.get("at", 0) > limit}
         for h in self.hunts.values():
             if h.get("resting") is True:  # an earlier version mixed up campaigns with the same name
@@ -241,6 +241,10 @@ class DropHunter:
             return {**NOTHING, "state": "impossible"}
         return {**NOTHING, "state": self.outcome.get(campaign, "waiting"), "minutes": minutes}
 
+    def entry(self, campaign):
+        """What is remembered about a campaign, without starting to hunt it."""
+        return self.hunts.get(campaign)
+
     def campaigns(self):
         """Campaigns of the chosen games and those already begun, as long as no followed channel offers them anyway."""
         wished = {fold(g) for g in self.settings()["hunt"]["games"]}
@@ -306,7 +310,7 @@ class DropHunter:
         now = time.time()
         for h in self.hunts.values():
             h["failed"] = {n: t for n, t in h["failed"].items() if now - t < FAILED}
-        gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"]), h.get("guests")] for i, h in self.hunts.items()]
+        gist = [[i, int(h["minutes"]), h["tries"], h["channel"], h["paused_until"], sorted(h["failed"]), h.get("guests"), h.get("still")] for i, h in self.hunts.items()]
         gist = [gist, sorted(self.done), self.started]
         if gist != self.saved:
             mc.write_json(str(FILE), {"hunts": self.hunts, "done": self.done, "visits": self.visits, "started": self.started})
@@ -598,6 +602,7 @@ class DropHunter:
                 entry["failed"][name] = now
                 self.stop(f"Twitch stopped counting on {name} at {told} minutes, looking for another channel")
             else:
+                self.stands_still(target, entry, name, told)
                 self.failed(target, entry, name)
         elif target["kind"] == "campaign":
             self.check_campaign(target, entry, streamer)
@@ -610,6 +615,8 @@ class DropHunter:
                 self.hunts.pop(target["id"], None)
                 self.stop()
             else:
+                if told is None:
+                    self.stands_still(target, entry, name, told)
                 self.failed(target, entry, name)
         elif streamer.guest and now - self.granted > PATIENCE:
             self.stop()  # something else has the slot, come back later
@@ -640,6 +647,15 @@ class DropHunter:
         else:
             entry["failed"][name] = time.time()
             self.stop(f"{name} does not take part any more, looking for another channel")
+
+    @staticmethod
+    def stands_still(target, entry, name, told):
+        """Remembers that Twitch counted nothing here, for the reasons in the panel. See drop_check.py."""
+        group = quests.shown(target["id"], target["campaign"], target["reward"])
+        mark = {"group": group and group["id"], "grants": group["grants"] if group else 0, "minutes": told or 0}
+        old = entry.get("still") or {}
+        channels = old.get("channels", []) if all(old.get(k) == v for k, v in mark.items()) else []
+        entry["still"] = {**mark, "channels": sorted({*channels, name})}
 
     def failed(self, target, entry, name):
         entry["failed"][name] = time.time()

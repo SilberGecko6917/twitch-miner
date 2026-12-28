@@ -176,7 +176,7 @@ Der Miner läuft auch ohne diese Schritte. Mit ihnen bringt er mehr und verspiel
 
    Willst du vor allem Drops, setz sie an die erste Stelle.
 
-4. **Den Drop-Jäger anlassen** (Drops). Manche Belohnungen gibt es nur auf bestimmten Kanälen. Der Miner sucht sich einen teilnehmenden und schaut dort als Gast: ohne Chat, ohne Wetten, nur auf dem Platz für Drops und nie vor einem offenen Streak. Angefangene Drops macht er woanders fertig, wenn der Kanal das Spiel nicht mehr zeigt. Was du nicht willst, überspringst du. Du kannst bevorzugte Sprachen festlegen und dir Spiele vorschlagen lassen, bei denen gerade Drops laufen.
+4. **Den Drop-Jäger anlassen** (Drops). Manche Belohnungen gibt es nur auf bestimmten Kanälen. Der Miner sucht sich einen teilnehmenden und schaut dort als Gast: ohne Chat, ohne Wetten, nur auf dem Platz für Drops und nie vor einem offenen Streak. Angefangene Drops macht er woanders fertig, wenn der Kanal das Spiel nicht mehr zeigt. Was du nicht willst, überspringst du. Du kannst bevorzugte Sprachen festlegen und dir Spiele vorschlagen lassen, bei denen gerade Drops laufen. Bei jedem Drop steht, ob er noch zu schaffen ist, was Twitch dafür zählt und was du selbst tun musst, zum Beispiel ein Abo, das Spielkonto oder ein Abzeichen, das du auf Twitch auswählen musst.
 
 5. **Wetten ausschalten oder klein halten** (Wetten). Ehrlich: Du spielst gegen die anderen Zuschauer und **kannst damit Punkte verlieren, auch auf Dauer**. Kein Filter ändert das sicher. Am besten „Automatisch wetten“ ausschalten. Wenn du es trotzdem willst:
 
