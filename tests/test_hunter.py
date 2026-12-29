@@ -60,8 +60,8 @@ class World:
     def campaign(self, key):
         c = self.campaigns[key]
         return {"id": key, "name": f"Campaign {key}", "game": {"id": c["game"], "displayName": c["game"]}, "timeBasedDrops": [
-            {"id": f"d-{key}-{m}", "name": f"Drop {key} {m}", "startAt": "2020-01-01T00:00:00Z", "endAt": FUTURE, "requiredMinutesWatched": m,
-             "requiredSubs": c.get("subs", 0), "self": {"currentMinutesWatched": 0, "isClaimed": c.get("claimed", False), "hasPreconditionsMet": True}} for m in c["minutes"]]}
+            {"id": f"d-{key}-{m}", "name": f"Drop {key} {m}", "startAt": "2020-01-01T00:00:00Z", "endAt": c.get("ends", FUTURE), "requiredMinutesWatched": m,
+             "requiredSubs": c.get("subs", 0), "self": {"currentMinutesWatched": c.get("at", 0), "isClaimed": c.get("claimed", False), "hasPreconditionsMet": True}} for m in c["minutes"]]}
 
     def post(self, data):
         kind, v = data["operationName"], data.get("variables") or {}
@@ -136,7 +136,7 @@ def scene(streamers=(), rules=("STREAK", "DROPS", "ORDER"), keep=False, **hunt):
     if not keep:
         for path in (drop_hunter.FILE, run.RUNTIME / "drops.json"):
             path.unlink(missing_ok=True)
-    df._campaigns.clear(), df._answered.clear(), df._listed.clear(), df._with_drops.clear(), df._patience.clear(), hls_playback._trouble.clear()
+    df._campaigns.clear(), df._answered.clear(), df._listed.clear(), df._told.clear(), df._with_drops.clear(), df._patience.clear(), hls_playback._trouble.clear()
     slots._entries.clear(), slots._watched.clear(), messages.clear()
     refused, twitch = set(), Twitch("me", "UA")
     twitch.twitch_login = Login()
@@ -547,6 +547,77 @@ assert again.campaigns() == []
 again.remember()
 assert again.started == {}
 ok("it survives a restart with its minutes, can be skipped and is dropped once it has expired")
+
+# --- Full drops, short pauses and what ends soon (issues 40 and 46) --------
+def begun(minutes=118, goal=120, ends=FUTURE):
+    """A drop begun on a followed channel that is offline now. Two strangers offer it."""
+    global world, claims
+    world, claims = World(), []
+    world.campaigns = {"marbles": {"game": "Chess", "minutes": [goal], "ends": ends}}
+    world.live = {n: {"game": "Chess", "viewers": 5, "campaigns": ["marbles"]} for n in ("m1", "m2")}
+    df._session.clear(), df._claimed.clear()
+    scene()
+    hunter.started = {"marbles": {**df.row(world.campaign("marbles"), world.campaign("marbles")["timeBasedDrops"]), "wish": None, "game": "Chess",
+                                  "categories": ["Chess"], "channels": [], "text": "", "minutes": minutes}}
+    df.set_session(f"d-marbles-{goal}", minutes, goal)
+
+
+def claiming(works):
+    def claim(self):
+        claims.append(CLOCK[0])
+        if works:
+            world.campaigns["marbles"]["claimed"] = True
+    Twitch.claim_all_drops_from_inventory = claim
+
+
+def iso(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(CLOCK[0] + seconds))
+
+
+real_claim = Twitch.claim_all_drops_from_inventory
+claiming(True)
+begun()
+play(4)
+assert hunter.target["id"] == "marbles" and not claims
+world.campaigns["marbles"]["at"] = 120  # the filter no longer calls it open, Twitch still lists it as not claimed
+play(5)
+assert len(claims) == 1 and hunter.target is None and "marbles" in hunter.done and hunter.campaigns() == [], (claims, messages[-3:])
+assert not any("did not work out" in m[1] for m in messages)
+ok("a full drop is claimed right away instead of being paused")
+begun()
+play(12)
+assert len(claims) == 1 and "marbles" in hunter.done and not any("Twitch stopped counting" in m[1] or "did not work out" in m[1] for m in messages), (claims, messages)
+ok("if Twitch stops counting at 118 of 120, the inventory is looked at before the channel is given up")
+begun()
+world.campaigns["marbles"]["at"] = 120
+play(3)
+assert len(claims) == 1 and hunter.started == {} and hunter.campaigns() == [], (claims, hunter.started)
+ok("one that is full before the hunter gets there is claimed as well")
+claiming(False)
+begun()
+play(4)
+world.campaigns["marbles"]["at"] = 120
+play(12)
+assert len(claims) == 3 and hunter.target is None and "marbles" in hunter.done, ([c - claims[0] for c in claims], messages)
+ok("a full drop that cannot be claimed does not keep the slot")
+
+begun(ends=iso(5 * 3600))
+world.live.pop("m2")
+hunter.hunt("marbles").update(tries=2)
+play(14)
+entry = hunter.hunts["marbles"]
+assert hunter.target is None and 2 * 3600 < entry["paused_until"] - CLOCK[0] < 2.5 * 3600 and entry["failed"] == {}, (entry, messages[-3:])
+play(150)
+assert sum("watching m1" in m[1] for m in messages) >= 2, messages
+ok("a pause never lasts beyond the end of a drop, and the same channels may be tried again")
+Twitch.claim_all_drops_from_inventory = real_claim
+
+row = lambda key, hours, required=60, **more: {"id": key, "campaign": key, "reward": key, "required": required, "ends_at": hours and CLOCK[0] + hours * 3600, "categories": ["Chess"], "channels": [], **more}
+hunter.status_file = SimpleNamespace(open_offers=lambda: [row("reward", 500), row("endless", None)])
+hunter.campaigns = lambda: [row("later", 48), row("soon", 5), row("sooner", 3), row("hopeless", 1, 90), row("nearly", 1, 90, minutes=60)]
+order = [t["id"] for t in hunter.targets(hunter.settings())]
+assert order == ["nearly", "sooner", "soon", "reward", "endless", "hopeless", "later"], order
+ok("what ends within a day and can still be finished goes first, everything else keeps its order")
 
 # --- Rewards that take a subscription first -------------------------------
 world = World()

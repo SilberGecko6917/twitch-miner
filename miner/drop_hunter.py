@@ -13,7 +13,9 @@ ones, and gives it the slot of the rule DROPS until the reward is done. The rule
 - Rewards bound to a channel ("/name") are only hunted there.
 - Twitch does not always name the progress. Then the hunter watches EXTRA minutes longer than required and
   looks into the inventory. If the reward is not there, it tries another channel, TRIES channels in total, then
-  leaves this reward alone for PAUSE.
+  leaves this reward alone for PAUSE, or for half of the time that is left if it ends soon.
+- What ends within URGENT and can still be finished goes first. After that rewards come before the drops of games.
+- A drop that is full is claimed right away. It never counts as a failure.
 - Where Twitch does name the progress, that number decides: the hunter stays while it moves and leaves the channel
   after STALL minutes without movement. A reward with nothing left to fill rests until it goes on.
 - If the channel goes offline, changes its game or Twitch refuses the playback, it looks for another one.
@@ -47,6 +49,8 @@ EXTRA = 10                # minutes beyond the requirement
 TRIES = 3                 # channels per reward
 STALL = 8                 # watched minutes without movement, if Twitch names the progress
 PAUSE = 12 * 3600
+SHORTEST = 30 * 60        # ... and at least this long, however soon the reward ends
+URGENT = 24 * 3600
 SEARCH = 5 * 60           # how long the result of a search stays valid
 GAMES = 30 * 60           # how often the games you chose are searched for campaigns
 POLL = 2 * 60             # how often a guest is checked
@@ -54,7 +58,7 @@ PATIENCE = 10 * 60        # how long a guest is kept while something else has th
 FAILED = 12 * 3600        # how long a channel is not tried again for the same reward
 UNUSABLE = 30 * 60        # ... and for any, if it could not be invited
 REQUESTS = 5              # searches and checks per round at most
-RECHECK = 2 * 60          # when to look into the inventory again if Twitch did not answer
+RECHECK = 2 * 60          # when to look into the inventory again if Twitch did not answer, or to claim again
 DONE = 86400              # how long a finished campaign is ignored, in case Twitch still lists it
 FORGET = 30 * 86400
 SUGGEST = 3600            # how often Twitch is asked which games have campaigns
@@ -327,7 +331,14 @@ class DropHunter:
             hopeless = not o["channels"] and not o.get("categories")
             if o["id"] and o["id"] not in rows and o["id"] not in settings["hunt"]["skip"] and not hopeless:
                 rows[o["id"]] = o
-        return sorted(rows.values(), key=lambda o: (o["kind"] != "reward", o["ends_at"] or 10**12, o["required"]))
+        now = time.time()
+
+        def rank(o):
+            left = (o["ends_at"] or 10**12) - now
+            urgent = (o["required"] - (o.get("minutes") or 0)) * 60 <= left < URGENT
+            return not urgent, not urgent and o["kind"] != "reward", o["ends_at"] or 10**12, o["required"]
+
+        return sorted(rows.values(), key=rank)
 
     # --- Asking Twitch ----------------------------------------------------
     def may_ask(self):
@@ -521,6 +532,7 @@ class DropHunter:
         self.target, self.streamer = target, streamer
         self.last, self.polled, self.granted = streamer.stream.minute_watched, time.time(), time.time()
         self.moved = [None, self.hunt(target["id"])["minutes"], False]
+        self.claims, self.looked = 0, False  # attempts to claim a full drop; was the inventory looked at since it stands still?
         entry = self.hunt(target["id"])
         entry.update(channel=streamer.username, ends_at=target["ends_at"])
         if streamer.guest:
@@ -574,7 +586,7 @@ class DropHunter:
         told, required = self.told(target, streamer), self.required(target, self.quest(target, streamer))
         mark = None if told is None else [told, quests.total(target["id"], target["campaign"], target["reward"])]
         if mark != self.moved[0]:  # [progress, own minutes at that time, did it move on this channel?]
-            self.moved = [mark, entry["minutes"], self.moved[0] is not None and mark is not None]
+            self.moved, self.looked = [mark, entry["minutes"], self.moved[0] is not None and mark is not None], False
         finished, again = quests.finished(target["id"], target["campaign"], target["reward"])
         if any(s["name"] == name for s in self.run.state.data.get("slots", [])):
             self.granted = now
@@ -598,14 +610,18 @@ class DropHunter:
             entry["failed"][name] = now
             self.stop(f"Twitch refuses the playback of {name}, looking for another channel")
         elif told is not None and told < required and entry["minutes"] - self.moved[1] >= STALL:
-            if self.moved[2]:
+            if target["kind"] == "campaign" and not self.looked:  # Twitch may stop counting just before the end because it is full
+                self.looked = True
+                self.moved[1] += RECHECK / 60
+                self.claim(miner)
+            elif self.moved[2]:
                 entry["failed"][name] = now
                 self.stop(f"Twitch stopped counting on {name} at {told} minutes, looking for another channel")
             else:
                 self.stands_still(target, entry, name, told)
                 self.failed(target, entry, name)
         elif target["kind"] == "campaign":
-            self.check_campaign(target, entry, streamer)
+            self.check_campaign(miner, target, entry, streamer)
         elif entry["minutes"] >= required + EXTRA and (told is None or told >= required):
             if now < self.recheck:
                 return
@@ -629,24 +645,46 @@ class DropHunter:
         for old in sorted(self.visits, key=lambda i: self.visits[i]["at"])[:-VISITS]:
             del self.visits[old]
 
-    def check_campaign(self, target, entry, streamer):
+    def claim(self, miner):
+        """Claims what is full. The miner itself only does that every 15 minutes."""
+        try:
+            miner.twitch.claim_all_drops_from_inventory()
+        except Exception as error:  # the miner tries again by itself
+            logger.debug(f"Claiming did not work: {error!r}")
+        self.polled = 0  # look again right away
+
+    def check_campaign(self, miner, target, entry, streamer):
         """Drops of a chosen game: the drops filter knows whether there is still something to be had."""
-        name = streamer.username
+        name, now = streamer.username, time.time()
+        full = drops_filter.full(name, target["id"])
+        if not full:
+            self.claims = 0
+        elif self.claims < TRIES and now >= self.recheck:
+            self.claims, self.recheck = self.claims + 1, now + RECHECK
+            self.claim(miner)
+            return
         current = next((c for c, _ in drops_filter.running(streamer) if c["id"] == target["id"]), None)
         if current is not None or drops_filter.unknown(name):
+            return
+        if full:
+            if now >= self.recheck:  # nothing left to watch, the miner goes on trying to claim it
+                self.finish(target)
+                self.stop(f"{self.title(target)} is watched in full, but Twitch does not let it be claimed yet")
             return
         claimed, takes_part = drops_filter.claimed(target["id"]), target["id"] in drops_filter.listed(name)
         if takes_part and not claimed:  # nothing happens there any more
             self.pause(target, entry)
         elif claimed or entry["minutes"] >= target["longest"]:  # Twitch mostly no longer lists what is complete
-            self.done[target["id"]] = time.time()
-            self.found.pop(target["id"], None)
-            self.started.pop(target["id"], None)
-            self.hunts.pop(target["id"], None)
+            self.finish(target)
             self.stop()
         else:
             entry["failed"][name] = time.time()
             self.stop(f"{name} does not take part any more, looking for another channel")
+
+    def finish(self, target):
+        self.done[target["id"]] = time.time()
+        for known in (self.found, self.started, self.hunts):
+            known.pop(target["id"], None)
 
     @staticmethod
     def stands_still(target, entry, name, told):
@@ -685,8 +723,11 @@ class DropHunter:
         # Some rewards only open after another one is earned. Until then Twitch does not list them, and the pause
         # ends once it does, see resting()
         listed = quests.groups(target["id"], target["campaign"], target["reward"])
-        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + PAUSE, resting=None if listed else "unlisted")
-        self.stop(f"{self.title(target)} did not work out, pausing for {PAUSE // 3600} hours")
+        pause = min(PAUSE, max(SHORTEST, ((target["ends_at"] or 10**12) - time.time()) / 2))
+        if pause < PAUSE:  # there is no time to wait until the channels may be tried again
+            entry["failed"] = {}
+        entry.update(tries=0, minutes=0, channel=None, paused_until=time.time() + pause, resting=None if listed else "unlisted")
+        self.stop(f"{self.title(target)} did not work out, pausing for " + (f"{pause / 3600:.0f} hours" if pause >= 2 * 3600 else f"{pause / 60:.0f} minutes"))
 
     def tick(self, miner):
         """One round. Everything that has to do with Twitch happens in this one thread."""
@@ -701,7 +742,7 @@ class DropHunter:
         if self.target is not None:
             self.check(miner, targets, settings)
         if self.target is None:
-            open_targets = [t for t in targets if not self.resting(t)]
+            open_targets = [t for t in targets if t["id"] not in self.done and not self.resting(t)]  # it may just have been finished
             if not self.free(miner):
                 self.outcome.update({t["id"]: "waiting" for t in open_targets})
             else:
@@ -719,7 +760,15 @@ class DropHunter:
                 if channel is None:
                     self.unusable[name] = time.time()
                 elif target["kind"] == "campaign" and not any(c["id"] == target["id"] for c, _ in drops_filter.running(channel)):
-                    self.hunt(target["id"])["failed"][name] = time.time()
+                    if drops_filter.full(channel.username, target["id"]):  # nothing to watch, only to claim
+                        self.hunt(target["id"])["paused_until"] = time.time() + SHORTEST
+                        self.claim(miner)
+                        try:
+                            miner.twitch.update_stream(channel, force=True)  # tells whether it is claimed now
+                        except StreamerIsOfflineException:
+                            pass
+                    else:
+                        self.hunt(target["id"])["failed"][name] = time.time()
                     channel.is_online = channel = None
             if channel is not None:
                 self.begin(target, channel)

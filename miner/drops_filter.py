@@ -66,6 +66,7 @@ _patience = {}          # campaign -> [minutes, open drops, watched since the la
 _reported = {}          # campaign -> last state in the log
 _contents = {}          # campaign -> names of its drops and rewards
 _campaigns = {}         # channel -> campaigns within reach, as Twitch sends them
+_told = {}              # channel -> all its campaigns, as Twitch sent them last
 _listed = {}            # channel -> ids of all campaigns it takes part in
 _claimed = set()        # campaigns of which every watch-time drop is claimed
 _answered = {}          # channel -> when Twitch last answered
@@ -259,7 +260,7 @@ def _reachable_campaigns(self, streamer):
             if not streamer.guest:
                 _report(campaign, "on", "Watch-time drop found, gets priority")
             good.append(campaign)
-        _campaigns[name] = good
+        _campaigns[name], _told[name] = good, campaigns
         save()
         return [campaign["id"] for campaign in good]
 
@@ -298,6 +299,12 @@ def listed(name):
 def claimed(campaign):
     """Is every watch-time drop of this campaign claimed?"""
     return campaign in _claimed
+
+
+def full(name, campaign):
+    """Has a drop of this campaign been watched in full, but not claimed yet?"""
+    return any(c.get("id") == campaign and any(_obtainable(d) and (progress(d) or 0) >= d["requiredMinutesWatched"] for d in c.get("timeBasedDrops") or [])
+               for c in _told.get(name, []))
 
 
 def unknown(name):
