@@ -1,7 +1,7 @@
 // Details of a channel as a sheet, and the points history of a channel. Any page can open the sheet: channelSheet(name).
 import { h, api, patch } from './dom.js';
-import { dateTime, num, signed, t } from './i18n.js';
-import { S, on, now, channelInfo, customizeChannel, findChannel, ignoreChannel, unignoreChannel } from './store.js';
+import { dateTime, duration, num, signed, t } from './i18n.js';
+import { S, on, now, channelInfo, customizeChannel, findChannel, ignoreChannel, unignoreChannel, watchedMinutes } from './store.js';
 import { periods, pointsIn, reasonName } from './labels.js';
 import { button, segmented, tag, sheet, toast, notice } from './ui.js';
 import { loader } from './shapes.js';
@@ -78,10 +78,10 @@ export function channelSheet(name) {
     sum.replaceChildren(h('b', {}, points ? signed(total(points)) : '–'), h('span', { class: 'quiet' }, ` ${pointsIn(period)}`));
   };
   const show = () => {
-    const s = channelInfo(name), watching = S.state.status === 'running' && S.state.slots?.some((p) => p.name === name), loading = S.state.status === 'loading' && s && !s.online && !s.points;
+    const s = channelInfo(name), slot = S.state.status === 'running' && S.state.slots?.find((p) => p.name === name), watching = Boolean(slot), watched = slot && duration(watchedMinutes(slot) * 60), loading = S.state.status === 'loading' && s && !s.online && !s.points;
     face.set({ image: s?.avatar, streak: s?.streak });
-    patch(who, [s?.online, s?.title, s?.game, s?.viewers, watching, loading, !s, s?.guest, s?.streak], () => [
-      h('div', { class: 'chips' }, s?.online ? tag(t('common.channel.live'), 'live', 'sensors') : tag(t(`common.channel.${!s ? 'unknown' : loading ? 'loading' : 'offline'}`)), watching && tag(t('common.channel.watching'), 'primary', 'visibility'), s?.guest && tag(t('common.channel.guest'), 'quiet', 'person')),
+    patch(who, [s?.online, s?.title, s?.game, s?.viewers, watched, loading, !s, s?.guest, s?.streak], () => [
+      h('div', { class: 'chips' }, s?.online ? tag(t('common.channel.live'), 'live', 'sensors') : tag(t(`common.channel.${!s ? 'unknown' : loading ? 'loading' : 'offline'}`)), watching && tag(t('common.channel.watchingFor', { time: watched }), 'primary', 'visibility'), s?.guest && tag(t('common.channel.guest'), 'quiet', 'person')),
       s?.online && s.title && h('p', {}, s.title), s?.online && h('p', { class: 'quiet' }, [s.game, s.viewers != null && t('common.channel.viewers', { count: s.viewers })].filter(Boolean).join(' · ')),
       s?.streak?.count > 0 && h('p', { class: inDanger(s.streak) ? 'negative' : 'quiet' }, streakText(s.streak)),
       s?.guest && h('p', { class: 'quiet' }, t('common.channel.guestText')), !s && h('p', { class: 'quiet' }, t('common.channel.unknownText'))]);

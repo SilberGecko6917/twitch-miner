@@ -98,7 +98,7 @@ export default {
   // Channel details
   channel: {
     guest: 'Gast', guestText: 'Der Miner schaut hier nur für einen Drop zu. Chat, Wetten und Raids bleiben aus.', favorite: 'Zu den Favoriten', favoriteHint: 'Diesen Kanal immer schauen',
-    live: 'Live', offline: 'Offline', loading: 'Lädt noch', unknown: 'Unbekannt', watching: 'Wird gerade geschaut', viewers: { one: '{count} Zuschauer', other: '{count} Zuschauer' },
+    live: 'Live', offline: 'Offline', loading: 'Lädt noch', unknown: 'Unbekannt', watchingFor: 'Wird geschaut · {time}', viewers: { one: '{count} Zuschauer', other: '{count} Zuschauer' },
     unknownText: 'Der Miner kennt diesen Kanal gerade nicht.', balance: 'Punkte auf dem Konto', ignored: 'Dieser Kanal wird ignoriert.',
     openTwitch: 'Auf Twitch öffnen', customize: 'Anpassen', customizeHint: 'Eigene Regeln nur für diesen Kanal', ignore: 'Ignorieren', ignoreHint: 'Diesen Kanal nicht mehr schauen', unignore: 'Nicht mehr ignorieren',
     ignoredNow: '{name} wird nicht mehr geschaut, sobald du speicherst.', unignoredNow: '{name} wird wieder beachtet, sobald du speicherst.',
