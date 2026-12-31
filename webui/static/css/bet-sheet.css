@@ -6,3 +6,5 @@
 .bs-facts { display: grid; gap: 8px; margin: 0; } .bs-facts > div { display: flex; justify-content: space-between; gap: 16px; } .bs-facts dt { color: var(--md-on-surface-variant); } .bs-facts dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .bs-reasons { display: grid; gap: 10px; } .bs-reasons li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-items: baseline; } .bs-reasons b { font: var(--title-m); }
 .bet-sheet .chart-table { height: auto; max-height: none; } .bet-sheet .cs-part .table :is(th, td) { padding: 10px 8px; }
+/* A suggestion, on the page and in the sheet of a channel */
+.bet-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
