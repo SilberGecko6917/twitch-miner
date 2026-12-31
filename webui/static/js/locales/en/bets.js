@@ -33,13 +33,45 @@ export default {
     title: 'Results', loading: 'Loading results', failed: 'The results could not be loaded.', starting: 'Recording has just started. You will soon see here what betting brings you.', points: '{points} points',
     gain: 'Won with all bets since {date}', loss: 'Lost with all bets since {date}', even: 'Neither won nor lost with all bets since {date}',
     rate: '{percent} won', share: '{won} of {played}',
-    skipped: { title: 'Skipped', text: 'Your filter or the minimum balance prevented it.' }, failedBets: { title: 'Failed', text: 'Twitch refused the bet or time had run out.' },
+    back: { title: '{points} back for every 100 staked', loss: 'Below 100 you lose points. From {count} bets whose stake is known.', gain: 'From 100 on you do not lose. From {count} bets whose stake is known.' },
+    skipped: { title: 'Skipped', text: 'Your filter or the minimum balance prevented it.', saved: 'In {count} of them the filter saved you {points} points.', missed: 'In {count} of them the filter cost you {points} points.' }, failedBets: { title: 'Failed', text: 'Twitch refused the bet or time had run out.' },
   },
   result: { WIN: 'won', LOSE: 'lost', REFUND: 'refunded' }, counted: { WIN: '{n} won', LOSE: '{n} lost', REFUND: '{n} refunded' },
   history: {
-    title: 'Latest bets', view: 'View', single: 'One by one', byChannel: 'By channel', more: 'Show {n} more',
+    title: 'Latest bets', view: 'View', single: 'One by one', byChannel: 'By channel', missed: 'Not placed', more: 'Show {n} more',
     empty: { title: 'No bet finished yet', text: 'Results appear here by themselves.' }, entry: 'Bet on “{pick}”, {channel}, {when}',
-    note: { one: 'From the latest bet, amount rounded.', other: 'From the latest {count} bets, amounts rounded. Biggest swings first.' }, won: '{won} of {played} won', wonRefunded: '{won} of {played} won, {refunded} refunded',
+    note: { one: 'From the latest bet.', other: 'From the latest {count} bets, biggest swings first. Tap a channel to see why.' }, won: '{won} of {played} won', wonRefunded: '{won} of {played} won, {refunded} refunded',
+  },
+
+  // Why bets were won, lost or not placed at all
+  advice: {
+    title: 'Suggestions', text: 'What would have worked better with your past bets. Nothing changes until you save.', strategy: 'Switch the strategy to “{name}”', filter: 'Only bet at odds of {condition} {value}', delay: { one: 'Bet {count} second before the end', other: 'Bet {count} seconds before the end' }, pause: 'Stop betting here',
+    whyBetter: 'The same {count} predictions would have brought {then} instead of {now} points.', whyPause: '{count} bets cost {points} points altogether. That is too clear for bad luck.', whyDelay: '{late} of {tried} bets came too late because the prediction was closed early.',
+    for: 'Only for {channel}', forAll: 'For all channels without rules of their own', apply: 'Use this', done: 'Entered', applied: 'Entered. It counts once you save.', note: 'Calculated from the past, that is no guarantee for the next bets.',
+    waiting: 'For suggestions the miner needs {needed} finished predictions with all their numbers, so far there are {count}. It collects them by itself while betting is on.', none: { one: 'Nothing would have been clearly better with the {count} prediction so far.', other: 'Nothing would have been clearly better with the {count} predictions so far.' },
+  },
+  reason: { favorite: 'Favourite lost', underdog: 'Bet on the underdog', flipped: 'Odds turned after the bet', blind: 'No stakes to go by yet', canceled: 'Called off', refunded: 'Paid back' },
+  why: {
+    favorite: 'You were on the favourite, with a chance of {chance}. Even so it goes wrong in {lost} of the cases. That was bad luck, not a bad choice.', underdog: 'You were on the underdog. The chance was only {chance}, with odds of {odds}. Such bets lose often and have to make up for it with the high payout.',
+    flipped: 'When the miner bet, your answer was in front. After that many points went to another answer, the odds changed from {odds} to {final}. Late stakes often know more.', blind: 'Nobody had staked anything when the miner bet. It had nothing to go by.',
+    canceled: 'The channel called the prediction off, everybody got the stake back.', refunded: 'Twitch paid the stake back.',
+  },
+  missed: {
+    note: 'Predictions the miner took no part in, and what the planned bet would have brought.', would: 'would have been', empty: { title: 'Nothing left out so far', text: 'If the miner does not bet, the reason appears here.' },
+    filter: 'Your filter wants “{measure}” to be {condition} {limit}, it was {value}.', refused: 'Twitch refused the bet: {error}', noAnswer: 'Twitch did not answer when the bet was placed.', poor: 'The balance of {points} points was not above your minimum of {minimum}.', small: 'The stake would have been below 10 points, Twitch does not accept that.',
+    late: 'The prediction was already closed when the miner wanted to bet.', offline: 'The channel counted as offline at that moment.',
+  },
+  detail: {
+    WIN: 'Won: {points} points', LOSE: 'Lost: {points} points', REFUND: 'Stake paid back', missed: 'Not placed', why: 'Why', whyMissed: 'Why there was no bet', wouldWin: 'The planned bet would have won {points} points.', wouldLose: 'The planned bet would have lost {points} points.', wouldEven: 'The planned bet would have changed nothing.',
+    answers: 'Answers', won: 'Right', yours: 'Your bet', planned: 'Would have been the bet', numbers: 'Chance {chance}, {voters} of the voters, odds {odds}.', final: 'At the end the odds were {odds}.', moment: 'As it stood when the miner decided. The chance follows from the points staked.',
+    yourBet: 'Your bet', stake: 'Stake', pick: 'Answer', odds: 'Odds', strategy: 'Strategy', others: 'These strategies would have been right: {names}.', nobody: 'No strategy that looks at the numbers would have been right here.', old: 'This bet is from before the miner kept all the numbers, so there is no more to see here.',
+  },
+  stats: {
+    title: 'All bets in detail', net: '{points} points', back: { title: 'What came back', text: 'points back for every 100 staked' }, luckier: 'Won {hits} of {count} bets, by the odds {expected} were to be expected. So the choice was at least as good as the crowd.', unluckier: 'Won {hits} of {count} bets, by the odds {expected} were to be expected. So the choice was worse than the crowd.',
+    odds: { title: 'By odds', column: 'Odds' }, below: 'below {to}', between: '{from} to {to}', above: '{from} and more', wonColumn: 'Won', netColumn: 'Points', wonOf: '{won} of {played}',
+    reasons: { title: 'Why bets were lost', favorite: 'The favourite lost: bad luck', underdog: 'Bet on the underdog', flipped: 'The odds turned after the bet', blind: 'Nobody had staked anything yet' },
+    strategies: { title: 'What other strategies would have brought', text: { one: 'Played again with {count} prediction, with your present stake and filter.', other: 'Played again with {count} predictions, with your present stake and filter.' }, column: 'Strategy', current: '{name} (yours)' },
+    rules: 'Rules for this channel', nothing: 'Stakes and odds of these bets are not known. From now on the miner keeps them.',
   },
 
   // Strategy, with one made-up prediction as an example

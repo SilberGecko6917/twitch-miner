@@ -1,0 +1,8 @@
+/* Sheets with the details of a bet and the numbers of a channel. .cs-part comes from channel-sheet.css */
+.bs-head { display: grid; gap: 4px; padding: 0 8px; overflow-wrap: anywhere; } .bs-result { font: var(--headline-s); font-variation-settings: 'ROND' 100; } .bs-big { font: var(--headline-m); }
+.bet-sheet .plus { color: color-mix(in srgb, var(--good) 90%, var(--md-on-surface)); } .bet-sheet .minus { color: var(--md-error); }
+.bs-answers { display: grid; gap: 18px; } .bs-answers li { display: grid; gap: 6px; min-width: 0; } .bs-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; } .bs-answer b { font: var(--title-m); overflow-wrap: anywhere; }
+.bs-bar { height: 10px; border-radius: 5px; background: var(--md-surface-container-highest); overflow: hidden; } .bs-bar i { display: block; height: 100%; width: calc(var(--share, 0) * 100%); min-width: 5px; border-radius: 5px; background: var(--md-outline); } .won > .bs-bar i { background: var(--good); }
+.bs-facts { display: grid; gap: 8px; margin: 0; } .bs-facts > div { display: flex; justify-content: space-between; gap: 16px; } .bs-facts dt { color: var(--md-on-surface-variant); } .bs-facts dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.bs-reasons { display: grid; gap: 10px; } .bs-reasons li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-items: baseline; } .bs-reasons b { font: var(--title-m); }
+.bet-sheet .chart-table { height: auto; max-height: none; } .bet-sheet .cs-part .table :is(th, td) { padding: 10px 8px; }

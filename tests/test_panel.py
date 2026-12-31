@@ -369,12 +369,12 @@ book.update(log)
 event(3000, "BET_WIN", bet)
 event(3001, "BET_FAILED", "Failed")
 book.update(log), book.update(log)
-assert book.summary()["counts"] == {"WIN": 1, "FAILED": 1} and book.summary()["rows"][0]["pick"] == "Yes"
-assert BetBook(CONFIG / "points" / "test_bets.json").summary() == book.summary()
+assert book.summary(mc.DEFAULTS)["counts"] == {"WIN": 1, "FAILED": 1} and book.summary(mc.DEFAULTS)["rows"][0]["pick"] == "Yes"
+assert BetBook(CONFIG / "points" / "test_bets.json").summary() == book.summary(mc.DEFAULTS)
 file.unlink()
 event(1, "BET_WIN", bet)
 book.update(log)
-assert book.summary()["counts"]["WIN"] == 2
+assert book.summary(mc.DEFAULTS)["counts"]["WIN"] == 2
 ok("the bet book counts every bet once, even if the log starts over")
 
 # --- Ledger and bet book do not depend on each other ----------------------

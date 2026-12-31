@@ -33,13 +33,45 @@ export default {
     title: 'Bilanz', loading: 'Bilanz wird geladen', failed: 'Die Bilanz konnte nicht geladen werden.', starting: 'Die Aufzeichnung beginnt gerade. Hier steht bald, was Wetten dir bringt.', points: '{points} Punkte',
     gain: 'Gewinn aus allen Wetten seit dem {date}', loss: 'Verlust aus allen Wetten seit dem {date}', even: 'Weder Gewinn noch Verlust aus allen Wetten seit dem {date}',
     rate: '{percent} gewonnen', share: '{won} von {played}',
-    skipped: { title: 'Übersprungen', text: 'Dein Filter oder das Mindestguthaben hat es verhindert.' }, failedBets: { title: 'Fehlgeschlagen', text: 'Twitch hat die Wette abgelehnt oder die Zeit war um.' },
+    back: { title: '{points} zurück für je 100 gesetzte', loss: 'Unter 100 verlierst du Punkte. Aus {count} Wetten, deren Einsatz bekannt ist.', gain: 'Ab 100 verlierst du nichts. Aus {count} Wetten, deren Einsatz bekannt ist.' },
+    skipped: { title: 'Übersprungen', text: 'Dein Filter oder das Mindestguthaben hat es verhindert.', saved: 'Bei {count} davon hat dir der Filter {points} Punkte gespart.', missed: 'Bei {count} davon hat dich der Filter {points} Punkte gekostet.' }, failedBets: { title: 'Fehlgeschlagen', text: 'Twitch hat die Wette abgelehnt oder die Zeit war um.' },
   },
   result: { WIN: 'gewonnen', LOSE: 'verloren', REFUND: 'erstattet' }, counted: { WIN: '{n} gewonnen', LOSE: '{n} verloren', REFUND: '{n} erstattet' },
   history: {
-    title: 'Letzte Wetten', view: 'Ansicht', single: 'Einzeln', byChannel: 'Nach Kanal', more: 'Weitere {n} zeigen',
+    title: 'Letzte Wetten', view: 'Ansicht', single: 'Einzeln', byChannel: 'Nach Kanal', missed: 'Nicht gesetzt', more: 'Weitere {n} zeigen',
     empty: { title: 'Noch keine Wette abgeschlossen', text: 'Ergebnisse erscheinen hier von selbst.' }, entry: 'Auf „{pick}“ gesetzt, {channel}, {when}',
-    note: { one: 'Aus der letzten Wette, mit gerundetem Betrag.', other: 'Aus den letzten {count} Wetten, mit gerundeten Beträgen. Die größten Ausschläge zuerst.' }, won: '{won} von {played} gewonnen', wonRefunded: '{won} von {played} gewonnen, {refunded} erstattet',
+    note: { one: 'Aus der letzten Wette.', other: 'Aus den letzten {count} Wetten, die größten Ausschläge zuerst. Tippe auf einen Kanal, um zu sehen, woran es liegt.' }, won: '{won} von {played} gewonnen', wonRefunded: '{won} von {played} gewonnen, {refunded} erstattet',
+  },
+
+  // Why bets were won, lost or not placed at all
+  advice: {
+    title: 'Vorschläge', text: 'Was bei deinen bisherigen Wetten besser gelaufen wäre. Geändert wird erst etwas, wenn du speicherst.', strategy: 'Strategie auf „{name}“ stellen', filter: 'Nur bei einer Quote von {condition} {value} setzen', delay: { one: '{count} Sekunde vor dem Ende setzen', other: '{count} Sekunden vor dem Ende setzen' }, pause: 'Hier nicht mehr wetten',
+    whyBetter: 'Dieselben {count} Vorhersagen hätten {then} statt {now} Punkte gebracht.', whyPause: '{count} Wetten haben zusammen {points} Punkte gekostet. Das ist zu deutlich für Pech.', whyDelay: '{late} von {tried} Wetten kamen zu spät, weil die Vorhersage früher geschlossen wurde.',
+    for: 'Nur für {channel}', forAll: 'Für alle Kanäle ohne eigene Regeln', apply: 'Übernehmen', done: 'Eingetragen', applied: 'Eingetragen. Es gilt, sobald du speicherst.', note: 'Aus der Vergangenheit berechnet, das ist keine Garantie für die nächsten Wetten.',
+    waiting: 'Für Vorschläge braucht der Miner {needed} abgeschlossene Vorhersagen mit allen Zahlen, bisher sind es {count}. Er sammelt sie von selbst, solange Wetten an ist.', none: { one: 'Bei der bisher {count} Vorhersage wäre nichts deutlich besser gewesen.', other: 'Bei den bisher {count} Vorhersagen wäre nichts deutlich besser gewesen.' },
+  },
+  reason: { favorite: 'Favorit hat verloren', underdog: 'Auf den Außenseiter gesetzt', flipped: 'Quote ist nach dem Einsatz gekippt', blind: 'Noch keine Einsätze zum Vergleichen', canceled: 'Abgebrochen', refunded: 'Erstattet' },
+  why: {
+    favorite: 'Du lagst auf dem Favoriten, mit einer Chance von {chance}. Trotzdem geht das in {lost} der Fälle schief. Das war Pech, keine schlechte Wahl.', underdog: 'Du lagst auf dem Außenseiter. Die Chance war nur {chance}, bei einer Quote von {odds}. Solche Wetten gehen oft verloren und müssen das über die hohe Auszahlung ausgleichen.',
+    flipped: 'Als der Miner gesetzt hat, lag deine Antwort vorn. Danach gingen viele Punkte auf eine andere, die Quote hat sich von {odds} auf {final} geändert. Wer spät setzt, weiß oft mehr.', blind: 'Als der Miner gesetzt hat, hatte noch niemand etwas gesetzt. Er hatte nichts, wonach er gehen konnte.',
+    canceled: 'Der Kanal hat die Vorhersage abgebrochen, alle haben ihren Einsatz zurückbekommen.', refunded: 'Twitch hat den Einsatz zurückgezahlt.',
+  },
+  missed: {
+    note: 'Vorhersagen, bei denen der Miner nicht mitgemacht hat, und was die geplante Wette gebracht hätte.', would: 'wären es gewesen', empty: { title: 'Bisher nichts ausgelassen', text: 'Setzt der Miner einmal nicht, steht hier der Grund.' },
+    filter: 'Dein Filter will „{measure}“ {condition} {limit}, es waren {value}.', refused: 'Twitch hat die Wette abgelehnt: {error}', noAnswer: 'Twitch hat beim Setzen nicht geantwortet.', poor: 'Das Guthaben von {points} Punkten lag nicht über deinem Minimum von {minimum}.', small: 'Der Einsatz hätte unter 10 Punkten gelegen, das nimmt Twitch nicht an.',
+    late: 'Die Vorhersage war schon geschlossen, als der Miner setzen wollte.', offline: 'Der Kanal galt in dem Moment als offline.',
+  },
+  detail: {
+    WIN: 'Gewonnen: {points} Punkte', LOSE: 'Verloren: {points} Punkte', REFUND: 'Einsatz erstattet', missed: 'Nicht gesetzt', why: 'Woran es lag', whyMissed: 'Warum nicht gesetzt wurde', wouldWin: 'Die geplante Wette hätte {points} Punkte gewonnen.', wouldLose: 'Die geplante Wette hätte {points} Punkte verloren.', wouldEven: 'Die geplante Wette hätte nichts geändert.',
+    answers: 'Antworten', won: 'Richtig', yours: 'Deine Wette', planned: 'Wäre die Wette gewesen', numbers: 'Chance {chance}, {voters} der Teilnehmer, Quote {odds}.', final: 'Am Ende lag die Quote bei {odds}.', moment: 'Stand, als der Miner entschieden hat. Die Chance ergibt sich aus den gesetzten Punkten.',
+    yourBet: 'Dein Einsatz', stake: 'Einsatz', pick: 'Antwort', odds: 'Quote', strategy: 'Strategie', others: 'Diese Strategien hätten richtig gelegen: {names}.', nobody: 'Keine Strategie, die nach den Zahlen geht, hätte hier richtig gelegen.', old: 'Diese Wette ist aus der Zeit, bevor der Miner alle Zahlen aufgehoben hat. Mehr ist dazu nicht bekannt.',
+  },
+  stats: {
+    title: 'Alle Wetten im Detail', net: '{points} Punkte', back: { title: 'Was zurückkam', text: 'Punkte zurück für je 100 gesetzte' }, luckier: '{hits} von {count} Wetten gewonnen, nach den Quoten waren {expected} zu erwarten. Die Wahl war also mindestens so gut wie die der Zuschauer.', unluckier: '{hits} von {count} Wetten gewonnen, nach den Quoten waren {expected} zu erwarten. Die Wahl war also schlechter als die der Zuschauer.',
+    odds: { title: 'Nach Quote', column: 'Quote' }, below: 'unter {to}', between: '{from} bis {to}', above: 'ab {from}', wonColumn: 'Gewonnen', netColumn: 'Punkte', wonOf: '{won} von {played}',
+    reasons: { title: 'Warum Wetten verloren gingen', favorite: 'Der Favorit hat verloren: Pech', underdog: 'Auf den Außenseiter gesetzt', flipped: 'Die Quote ist nach dem Einsatz gekippt', blind: 'Es hatte noch niemand gesetzt' },
+    strategies: { title: 'Was andere Strategien gebracht hätten', text: { one: 'Mit {count} Vorhersage nachgespielt, mit deinem jetzigen Einsatz und Filter.', other: 'Mit {count} Vorhersagen nachgespielt, mit deinem jetzigen Einsatz und Filter.' }, column: 'Strategie', current: '{name} (deine)' },
+    rules: 'Regeln für diesen Kanal', nothing: 'Einsatz und Quote dieser Wetten sind nicht bekannt. Ab jetzt hebt der Miner sie auf.',
   },
 
   // Strategy, with one made-up prediction as an example

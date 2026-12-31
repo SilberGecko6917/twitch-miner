@@ -1,10 +1,11 @@
 // Bets: main switch, results and the rules for predictions.
-import { api, h, patch } from '../dom.js';
+import { api, clone, get, h, patch, put, same } from '../dom.js';
 import { date, dateTime, listOf, num, rich, short, signed, t } from '../i18n.js';
 import { S, changed, findChannel } from '../store.js';
+import { betSheet, missedText, statsSheet } from '../bet-sheet.js';
 import { field, track } from '../fields.js';
-import { betFields, filterFields, strategyName } from '../labels.js';
-import { button, channelPill, empty, icon, list, notice, row, section, segmented, tag } from '../ui.js';
+import { betFields, conditionName, filterFields, strategyName } from '../labels.js';
+import { button, channelPill, empty, icon, list, notice, row, section, segmented, tag, toast } from '../ui.js';
 import { iconShape, loader } from '../shapes.js';
 import { avatar } from '../avatar.js';
 import { jumpTo } from '../navigation.js';
@@ -117,20 +118,18 @@ function filterPart() {
 
 // --- Results --------------------------------------------------------------------------
 const RESULT_ICONS = { WIN: 'check', LOSE: 'close', REFUND: 'undo' };
-let data = null, loadedAt = 0, failed = false, results, history, view = 'single', more = 0;
+let data = null, loadedAt = 0, failed = false, results, advice, history, view = 'single', more = 0;
 async function load() {
   loadedAt = Date.now();
   try { data = await api('bets'); failed = false; } catch { failed = true; }
   draw();
 }
-/** The rounded amount of the miner ("-4.07k") as a number */
-const rough = (text) => { const [, n, unit] = text.replace('+', '').match(/^(-?[\d.]+)([kMB]?)/) ?? [0, 0, '']; return Number(n) * ({ k: 1e3, M: 1e6, B: 1e9 }[unit] ?? 1); };
 const tone = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : '');
 
 function draw() {
   if (!results) return;
-  const d = data, n = (k) => d?.counts[k] ?? 0;
-  patch(results, [d && [d.since, d.net, d.counts], failed], () => {
+  const d = data, n = (k) => d?.counts[k] ?? 0, { total, filtered } = d?.analysis ?? {};
+  patch(results, [d && [d.since, d.net, d.counts, total, filtered], failed], () => {
     if (!d) return failed ? notice(t('bets.results.failed'), { tone: 'error', action: button(t('bets.retry'), { kind: 'text', onclick: load }) }) : h('div', { class: 'bet-loading' }, loader(t('bets.results.loading')));
     if (!d.since) return notice(t('bets.results.starting'));
     const played = n('WIN') + n('LOSE'), parts = ['WIN', 'LOSE', 'REFUND'].filter((k) => n(k)).map((k) => [k, t(`bets.counted.${k}`, { n: n(k) })]), since = { date: date(d.since * 1000, { day: 'numeric', month: 'long', year: 'numeric' }) };
@@ -139,14 +138,42 @@ function draw() {
         played > 0 && h('div', { class: 'bet-rate' }, h('p', {}, h('b', {}, t('bets.results.rate', { percent: percent(Math.round((n('WIN') / played) * 100)) })), t('bets.results.share', { won: n('WIN'), played })),
           h('div', { class: 'bet-bar', role: 'img', 'aria-label': parts.map(([, text]) => text).join(', ') }, parts.map(([k]) => h('i', { class: `result-${k}`, vars: { '--n': n(k) } }))),
           h('ul', { class: 'bet-legend' }, parts.map(([k, text]) => h('li', { class: `result-${k}` }, text))))),
-      row(t('bets.results.skipped.title'), t('bets.results.skipped.text'), { trailing: h('b', { class: 'bet-number' }, num(n('SKIPPED'))) }),
-      row(t('bets.results.failedBets.title'), t('bets.results.failedBets.text'), { trailing: h('b', { class: 'bet-number' }, num(n('FAILED'))) })]);
+      total.known > 0 && row(t('bets.results.back.title', { points: total.back }), t(total.back < 100 ? 'bets.results.back.loss' : 'bets.results.back.gain', { count: total.known }), { leading: icon('bar_chart'), trailing: icon('chevron_right'), onclick: () => statsSheet(t('bets.stats.title'), total) }),
+      row(t('bets.results.skipped.title'), [t('bets.results.skipped.text'), filtered.count > 0 && ` ${t(filtered.net > 0 ? 'bets.results.skipped.missed' : 'bets.results.skipped.saved', { points: Math.abs(filtered.net), count: filtered.count })}`], { trailing: h('b', { class: 'bet-number' }, num(n('SKIPPED'))) }),
+      row(t('bets.results.failedBets.title'), t('bets.results.failedBets.text'), { trailing: h('b', { class: 'bet-number' }, num(n('FAILED'))) })].filter(Boolean));
   });
-  const rows = d?.rows ?? [];
+  advice.hidden = !d?.since;
+  patch(advice.querySelector('.bet-advice'), [d?.analysis.advice, total?.replayed], () => d && adviceList());
+  const rows = d?.rows ?? [], all = view === 'missed' ? d?.missed ?? [] : rows;
   history.hidden = !d?.since;
-  patch(history.querySelector('.bet-history'), [rows[0]?.t, rows.length, view, more, view === 'channels' && [...new Set(rows.map((r) => r.streamer))].map((name) => [imageOf(name), findChannel(name)?.streak])], () => (!rows.length
-    ? empty('casino', t('bets.history.empty.title'), t('bets.history.empty.text')) : view === 'single' ? oneByOne(rows) : byChannel(rows)));
+  patch(history.querySelector('.bet-history'), [all[0]?.t, all.length, rows[0]?.t, view, more, view === 'channels' && [d?.analysis.channels, rows.map((r) => [imageOf(r.streamer), findChannel(r.streamer)?.streak])]], () => (view === 'missed'
+    ? all.length ? missed(all) : empty('casino', t('bets.missed.empty.title'), t('bets.missed.empty.text'))
+    : !rows.length ? empty('casino', t('bets.history.empty.title'), t('bets.history.empty.text')) : view === 'single' ? oneByOne(rows) : byChannel(d.analysis.channels)));
 }
+
+// --- Suggestions ------------------------------------------------------------------------
+/** What a suggestion changes: [path below the settings of the channel (or the defaults), value] */
+const change = (a) => ({ strategy: ['bet.strategy', a.value], filter: ['bet.filter', a.value], delay: ['bet.delay', a.value], pause: ['make_predictions', false] })[a.kind];
+const target = (a) => (a.streamer ? S.draft.streamers.find((s) => s.username === a.streamer)?.overrides : S.draft.defaults);
+const applied = (a) => { const [path, value] = change(a), now = get(target(a) ?? {}, path); return now !== undefined && same(now, value); };
+function apply(a) {
+  if (a.streamer && !target(a)) { S.draft.streamers.push({ username: a.streamer, enabled: true, overrides: {} }); S.draft.blacklist = S.draft.blacklist.filter((n) => n !== a.streamer); }
+  const [path, value] = change(a);
+  put(target(a), path, clone(value)); changed(); toast(t('bets.advice.applied'));
+}
+function adviceRow(a) {
+  const what = { strategy: () => t('bets.advice.strategy', { name: strategyName(a.value) }), filter: () => t('bets.advice.filter', { condition: conditionName(a.value.where), value: a.value.value }), delay: () => t('bets.advice.delay', { count: a.value }), pause: () => t('bets.advice.pause') }[a.kind]();
+  const why = { delay: () => t('bets.advice.whyDelay', { late: a.count, tried: a.tried }), pause: () => t('bets.advice.whyPause', { count: a.count, points: Math.abs(a.now) }) }[a.kind]?.() ?? t('bets.advice.whyBetter', { count: a.count, now: signed(a.now), then: signed(a.then) });
+  return row(what, why, { class: 'bet-suggestion', leading: a.streamer ? avatar(a.streamer, { image: imageOf(a.streamer) }) : icon('auto_awesome'), below: h('span', { class: 'bet-apply' }, h('span', { class: 'quiet' }, a.streamer ? t('bets.advice.for', { channel: a.streamer }) : t('bets.advice.forAll')),
+    track(button(t('bets.advice.apply'), { onclick: () => apply(a) }), (el) => { const done = applied(a); el.disabled = done; el.lastChild.textContent = t(done ? 'bets.advice.done' : 'bets.advice.apply'); })) });
+}
+function adviceList() {
+  const { advice: all, total, needed } = data.analysis;
+  if (all.length) return [list(all.map(adviceRow)), h('p', { class: 'bet-note' }, t('bets.advice.note'))];
+  return notice(total.replayed < needed ? t('bets.advice.waiting', { needed, count: total.replayed }) : t('bets.advice.none', { count: total.replayed }));
+}
+
+// --- History ------------------------------------------------------------------------------
 const netText = (net) => rich('bets.results.points', { points: h('b', {}, signed(net)) });
 /** The first rows with a button for more below. Fewer on phones, so that the rules are not too far away. */
 function shortened(all) {
@@ -156,15 +183,18 @@ function shortened(all) {
   } })];
 }
 const oneByOne = (rows) => shortened(rows.map((r) => () => row(r.title, t('bets.history.entry', { pick: r.pick, channel: r.streamer, when: dateTime(r.t * 1000) }), {
-  class: `bet-entry result-${r.result}`, leading: iconShape('cookie9', icon(RESULT_ICONS[r.result]), 'bet-result'), trailing: h('span', { class: `bet-gain ${tone(rough(r.gain))}` }, h('b', {}, r.result === 'REFUND' ? '±0' : short(r.gain)), h('span', {}, t(`bets.result.${r.result}`))) })));
+  class: `bet-entry result-${r.result}`, leading: iconShape('cookie9', icon(RESULT_ICONS[r.result]), 'bet-result'), below: r.result === 'LOSE' && r.reason && h('span', { class: 'bet-why' }, tag(t(`bets.reason.${r.reason}`))), onclick: () => betSheet(r),
+  trailing: h('span', { class: `bet-gain ${tone(r.points)}` }, h('b', {}, r.result === 'REFUND' ? '±0' : short(r.gain)), h('span', {}, t(`bets.result.${r.result}`))) })));
+const missed = (rows) => [h('p', { class: 'quiet' }, t('bets.missed.note')), shortened(rows.map((r) => () => row(r.title, `${r.streamer}, ${dateTime(r.t * 1000)}`, {
+  class: 'bet-entry result-REFUND', leading: iconShape('cookie9', icon({ filter: 'filter_list', late: 'schedule', poor: 'savings', small: 'savings', offline: 'tv_off' }[r.status] ?? 'error'), 'bet-result'), below: h('span', { class: 'bet-why quiet' }, missedText(r)), onclick: () => betSheet(r),
+  trailing: r.would !== undefined && h('span', { class: `bet-gain ${tone(r.would)}` }, h('b', {}, signed(r.would)), h('span', {}, t('bets.missed.would'))) })))];
 /** Biggest wins and losses first */
-function byChannel(rows) {
-  const sums = {};
-  for (const r of rows) { const c = (sums[r.streamer] ??= { net: 0, WIN: 0, LOSE: 0, REFUND: 0 }); c.net += rough(r.gain); c[r.result] += 1; }
-  const all = Object.entries(sums).sort((a, b) => Math.abs(b[1].net) - Math.abs(a[1].net)), max = Math.abs(all[0][1].net) || 1;
-  return [h('p', { class: 'quiet' }, t('bets.history.note', { count: rows.length })),
+function byChannel(channels) {
+  const all = Object.entries(channels).filter(([, c]) => c.WIN + c.LOSE + c.REFUND).sort((a, b) => Math.abs(b[1].net) - Math.abs(a[1].net)), max = Math.abs(all[0]?.[1].net) || 1;
+  return [h('p', { class: 'quiet' }, t('bets.history.note', { count: all.reduce((n, [, c]) => n + c.WIN + c.LOSE + c.REFUND, 0) })),
     shortened(all.map(([name, c]) => () => row(name, c.REFUND ? t('bets.history.wonRefunded', { won: c.WIN, played: c.WIN + c.LOSE, refunded: c.REFUND }) : t('bets.history.won', { won: c.WIN, played: c.WIN + c.LOSE }), { class: 'bet-channel', leading: avatar(name, { image: imageOf(name), streak: findChannel(name)?.streak }),
-      trailing: [h('span', { class: `bet-scale ${tone(c.net)}`, 'aria-hidden': 'true', vars: { '--share': Math.abs(c.net) / max } }, h('i')), h('span', { class: `bet-gain ${tone(c.net)}` }, h('b', {}, signed(Math.round(c.net))))] })))];
+      onclick: () => statsSheet(name, c, { channel: name, advice: data.analysis.advice.filter((a) => a.streamer === name).map((a) => list([adviceRow(a)])) }),
+      trailing: [h('span', { class: `bet-scale ${tone(c.net)}`, 'aria-hidden': 'true', vars: { '--share': Math.abs(c.net) / max } }, h('i')), h('span', { class: `bet-gain ${tone(c.net)}` }, h('b', {}, signed(c.net)))] })))];
 }
 
 // --- Page ------------------------------------------------------------------------------
@@ -176,7 +206,8 @@ export default {
   build({ part: target, rest }) {
     const f = Object.fromEntries(betFields().map((x) => [x.key, x]));
     more = 0; results = h('div');
-    history = section(t('bets.history.title'), '', h('div', { class: 'bet-history' }), { actions: segmented(t('bets.history.view'), [['single', t('bets.history.single')], ['channels', t('bets.history.byChannel')]], view, (v) => { view = v; more = 0; draw(); }) });
+    advice = section(t('bets.advice.title'), t('bets.advice.text'), h('div', { class: 'bet-advice' }), { id: 'part-advice' });
+    history = section(t('bets.history.title'), '', h('div', { class: 'bet-history' }), { actions: segmented(t('bets.history.view'), [['single', t('bets.history.single')], ['channels', t('bets.history.byChannel')], ['missed', t('bets.history.missed')]], view, (v) => { view = v; more = 0; draw(); }) });
     const rules = h('div', { class: 'stack bet-rules' },
       track(h('div', {}), (el) => {
         const still = channels((o) => o.make_predictions === true); el.hidden = isOn();
@@ -187,7 +218,7 @@ export default {
       timing(f), filterPart());
     track(rules, (el) => el.classList.toggle('is-idle', !isOn()));
     jumpTo(target, rest);
-    return [head(), h('div', { class: 'bet-columns' }, h('div', { class: 'stack' }, section(t('bets.results.title'), '', results, { id: 'part-results' }), history), rules)];
+    return [head(), h('div', { class: 'bet-columns' }, h('div', { class: 'stack' }, section(t('bets.results.title'), '', results, { id: 'part-results' }), advice, history), rules)];
   },
   update() { draw(); if (Date.now() - loadedAt > 60000) load(); },
 };
