@@ -21,6 +21,7 @@ Die Bilder zeigen erfundene Daten. Alle Farben entstehen aus einer Startfarbe, d
 - Watch-Streaks auf einen Blick, mit Warnung, bevor einer verloren geht, und einem Filter, der die längsten nach oben stellt
 - Stream verpasst? Der Miner holt ihn innerhalb von 24 Stunden mit einem Clip oder dem Video nach, damit der Streak bleibt
 - Findet Kanäle für Belohnungen selbst, auch solche, denen du nicht folgst
+- Zeigt, warum eine Wette gewonnen, verloren oder gar nicht gesetzt wurde, und schlägt aus deinen bisherigen Wetten bessere Einstellungen vor, auch je Kanal
 - Regeln für Vorrang, Drops, Raids und Wetten, auch einzeln je Kanal
 - Neue Kanäle, denen du folgst, kommen ohne Neustart dazu
 - Meldungen über Telegram, Discord, Pushover, Gotify, Matrix oder Webhook. In Discord kommen sie als Karten mit Profilbild und Stream-Titel, in der Sprache, die im Panel eingestellt ist (bei „Wie das Gerät“ auf Englisch), und jeden Montag gibt es einen Wochenbericht

@@ -561,7 +561,7 @@ def drop_image(name):
 # --- Points and bets --------------------------------------------------------
 log = EventLog(EVENTS)
 ledger = Ledger(CONFIG / "points")
-bets = BetBook(CONFIG / "points" / "bets.json")
+bets = BetBook(CONFIG / "points" / "bets.json", CONFIG / "runtime" / "predictions.jsonl")
 updates = Updates(APP, CONFIG / "runtime")
 PERIODS = {"today": 1, "7": 7, "30": 30, "all": None}
 
@@ -628,7 +628,7 @@ def daily():
 def bet_book():
     rows, _ = ledger.rows(None)
     net = sum(r["bets"][0] for r in rows.values() if "bets" in r)
-    return jsonify(**bets.summary(), net=net)
+    return jsonify(**bets.summary(current_settings()), net=net)
 
 
 # --- HTTPS server -----------------------------------------------------------

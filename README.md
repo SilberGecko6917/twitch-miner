@@ -21,6 +21,7 @@ The pictures show made-up data. All colors come from one color that you choose.
 - Missed a stream? The miner makes up for it with a clip or the video within 24 hours, so that the streak stays
 - Drops: what is running, what you can still get and what you already have
 - Finds channels for rewards by itself, even ones you do not follow
+- Shows why a bet was won, lost or not placed, and suggests better settings from your past bets, also per channel
 - Rules for priority, drops, raids and bets, also per channel
 - New channels you follow are added without a restart
 - Alerts through Telegram, Discord, Pushover, Gotify, Matrix or a webhook. Discord gets cards with profile picture and stream title, in the language chosen in the panel (English for “Same as device”), and a report of the week every Monday

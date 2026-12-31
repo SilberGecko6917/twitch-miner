@@ -369,12 +369,12 @@ book.update(log)
 event(3000, "BET_WIN", bet)
 event(3001, "BET_FAILED", "Failed")
 book.update(log), book.update(log)
-assert book.summary()["counts"] == {"WIN": 1, "FAILED": 1} and book.summary()["rows"][0]["pick"] == "Yes"
-assert BetBook(CONFIG / "points" / "test_bets.json").summary() == book.summary()
+assert book.summary(mc.DEFAULTS)["counts"] == {"WIN": 1, "FAILED": 1} and book.summary(mc.DEFAULTS)["rows"][0]["pick"] == "Yes"
+assert BetBook(CONFIG / "points" / "test_bets.json").summary(mc.DEFAULTS) == book.summary(mc.DEFAULTS)
 file.unlink()
 event(1, "BET_WIN", bet)
 book.update(log)
-assert book.summary()["counts"]["WIN"] == 2
+assert book.summary(mc.DEFAULTS)["counts"]["WIN"] == 2
 ok("the bet book counts every bet once, even if the log starts over")
 
 # --- Ledger and bet book do not depend on each other ----------------------
@@ -437,7 +437,7 @@ for n in (1, 2):
     assert mc.read_json(folder / "twice.json", "nothing") == "nothing"
 assert sorted(aside("twice.json")) == ["{1", "{2"]
 (folder / "bets.json").write_text("{broken")
-assert BetBook(folder / "bets.json").summary()["counts"] == {} and aside("bets.json") == ["{broken"]
+assert BetBook(folder / "bets.json").summary(mc.DEFAULTS)["counts"] == {} and aside("bets.json") == ["{broken"]
 panel.SETTINGS.write_bytes(b"\xff\xfe broken")
 assert get("/api/settings")["settings"]["username"] == "" and not panel.SETTINGS.exists() and len(list(CONFIG.glob("settings.json.corrupt-*"))) == 1
 panel.CONTROL.write_text("{")

@@ -187,7 +187,7 @@ class World:
         self.now = time.time()
         self.started, self.uptime = self.now - 6.4 * HOUR, self.now - 12.3 * DAY
         self.channels = [Channel(n, i, self.rng) for i, n in enumerate(NAMES)]
-        self.days, self.events, self.bets = {}, [], []
+        self.days, self.events, self.bets, self.records = {}, [], [], []
         self.counts = {"WIN": 0, "LOSE": 0, "REFUND": 0, "FAILED": 0, "SKIPPED": 0}
         self.slots, self.since_status = [], self.now
         self.guests = [Channel(n, 900 + i, self.rng) for i, n in enumerate(GUESTS)]
@@ -217,7 +217,9 @@ class World:
     def bet(self, t, channel):
         rng, (title, options) = self.rng, self.rng.choice(QUESTIONS)
         event = (f"EventPrediction(event_id={rng.getrandbits(64):016x}, streamer={channel}, title={title})")
+        begin = t
         if channel.points < 2000:
+            self.record(begin, channel, title, options, status="poor", minimum=20000)
             self.log(t, f"{channel} have only {channel.points} channel points and the minimum for bet is: 20000", "BET_FILTERS")
             self.counts["SKIPPED"] += 1
             return
@@ -229,6 +231,7 @@ class World:
             self.log(t, "Skip settings FilterCondition(by=TOTAL_USERS, where=LTE, value=800), "
                         f"current value is: {rng.randrange(801, 9000)}", "BET_FILTERS")
             self.counts["SKIPPED"] += 1
+            self.record(begin, channel, title, options, status="filter")
             return
         stake, pick = max(10, min(4000, channel.points // 20)), rng.randrange(len(options))
         shade = "BLUE" if pick == 0 else "PINK"
@@ -237,10 +240,13 @@ class World:
         if rng.random() < .05:
             self.log(t, "Failed to place bet, error: NOT_ENOUGH_POINTS", "BET_FAILED", "ERROR")
             self.counts["FAILED"] += 1
+            self.record(begin, channel, title, options, pick, stake, status="refused", error="NOT_ENOUGH_POINTS")
             return
         channel.note(t, f"Decision: {pick} - {title}", "#ffe045")
         t += rng.randrange(300, 1500)
         result = rng.choices(["WIN", "LOSE", "REFUND"], [52, 42, 6])[0]
+        if channel.name in NAMES[:2] and result != "REFUND":  # so that there is something to suggest
+            result = "WIN" if (pick == 0) == (rng.random() < .9) else "LOSE"
         net = {"WIN": round(stake * rng.uniform(.3, 2.4)), "LOSE": -stake, "REFUND": 0}[result]
         action = {"WIN": "Gained", "LOSE": "Lost", "REFUND": "Refunded"}[result]
         gain = f"{'+' if net >= 0 else ''}{millify(net)}"
@@ -252,6 +258,29 @@ class World:
         self.counts[result] += 1
         self.bets.append({"t": t, "streamer": channel.name, "title": title, "pick": options[pick],
                           "result": result, "gain": gain})
+        if begin > self.now - 20 * DAY:  # the miner did not write these down from the start
+            self.record(begin, channel, title, options, pick, stake, result, net)
+
+    def record(self, t, channel, title, options, pick=0, stake=800, result=None, net=0, status="placed", **more):
+        """What miner/bet_records.py writes. On two channels the first answer is nearly always right."""
+        rng, n = self.rng, len(options)
+        weights = [rng.uniform(.5, 2) for _ in options]
+        winner = pick if result == "WIN" else rng.choice([i for i in range(n) if i != pick]) if result == "LOSE" else 0 if channel.name in NAMES[:2] and rng.random() < .95 else rng.randrange(n)
+        points, users = rng.randrange(20_000, 400_000), rng.randrange(40, 900)
+        before = [{"title": o, "users": round(users * w / sum(weights) * rng.uniform(.8, 1.2)), "points": round(points * w / sum(weights)),
+                   "top": rng.randrange(2000, 9000)} for o, w in zip(options, weights)]
+        after = [{**o, "points": round(o["points"] * rng.uniform(1, 1.8))} for o in before]
+        row = {"id": f"{rng.getrandbits(64):016x}", "t": t, "streamer": channel.name, "title": title, "window": 120, "open": 105 if status == "late" else 120,
+               "status": status, "balance": channel.points, "after": after, "winner": winner, **more}
+        if status != "poor":
+            row.update(choice=pick, stake=stake, strategy="SMART", gap=20, before=before)
+        if status == "filter":
+            row["filter"] = {"by": "total_users", "where": "LTE", "limit": 800, "value": sum(o["users"] for o in before) + 800}
+        if result:
+            row.update(result=result, gained=net)
+        if result == "REFUND":
+            row.update(canceled=True, winner=None)
+        self.records.append(row)
 
     def session(self, t, channel, minutes):
         """Watching once: streak, points every 5 minutes, bonus every 15."""
@@ -337,6 +366,8 @@ class World:
         self.log(n - 3.0 * HOUR, "Drop received: Lantern Hat (Mistwood Online)", "DROP_CLAIM")
         self.log(n - 5.5 * HOUR, "Reward completed, pick it up on Twitch: Three months of free music (Cloudtune Summer Event)", "DROP_CLAIM")
         self.log(n - 7 * HOUR, "Failed to place bet, error: NOT_ENOUGH_POINTS", "BET_FAILED", "ERROR")
+        for i in range(45):  # enough on one channel for suggestions
+            self.record(n - (19 - i / 3) * DAY, a, *QUESTIONS[i % 3], pick=i % 2, status="late")
         title, options = QUESTIONS[2]
         self.log(n - 6 * HOUR, f"EventPrediction(event_id=demo, streamer={b}, title={title}) - Decision: 0: {options[0]} (BLUE) - "
                                "Result: REFUND, Refunded: +0", "BET_REFUND")
@@ -361,6 +392,8 @@ class World:
         self.next_id = 4001 + len(recent)
         with open(runtime / "events.jsonl", "w", encoding="utf-8") as f:
             f.writelines(json.dumps(e, ensure_ascii=False) + "\n" for e in recent)
+        with open(runtime / "predictions.jsonl", "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(self.records, key=lambda r: r["t"]))
         self.bets.sort(key=lambda b: b["t"])
         mc.write_json(str(points / "bets.json"), {"last": self.next_id - 1, "since": self.now - DAYS * DAY,
                                                   "counts": {k: v for k, v in self.counts.items() if v}, "rows": self.bets[-500:]})

@@ -29,13 +29,14 @@ The panel is plain HTML, CSS and JavaScript modules in `webui/static`, without a
 | `charts.js` | Source bar, points per day, points history, tables. |
 | `browser-alerts.js` | Notifications of this browser while the panel is open. Asks `/api/events` by itself, also in the background, the choice is in `pref()`. |
 | `channel-sheet.js` | Details of a channel, also the history card on the overview. |
+| `bet-sheet.js` | Why a bet went the way it did, and the numbers of a channel. Backend: `webui/bet_analysis.py`, with what `miner/bet_records.py` writes down. |
 | `update.js` | A newer version on GitHub: banner on the overview, sheet with the news, reload after an update. Backend: `webui/updates.py`. Files that make the miner restart are listed in `docker/miner-files`. |
 | `credits.js` | Creator, links and the projects this one builds on. Keep it in step with `CREDITS.md`. |
 | `navigation.js` | `jumpTo()` a part of a page, `listDetail()` for pages with a list on the left. |
 | `pages/*.js` | One file per page. |
 | `locales/<language>/<area>.js` | Texts. |
 
-CSS: `tokens.css` (sizes, type, motion), `base.css` (reset), `components.css` (`ui.js`, `shapes.js`, `avatar.js`, `logo.js`), `shell.css` (frame), `charts.css`, `channel-sheet.css`, then one file per page or group of pages. Classes of a page start with its short prefix, `cs-` is the channel sheet, `ld-` is `listDetail()`.
+CSS: `tokens.css` (sizes, type, motion), `base.css` (reset), `components.css` (`ui.js`, `shapes.js`, `avatar.js`, `logo.js`), `shell.css` (frame), `charts.css`, `channel-sheet.css`, `bet-sheet.css`, then one file per page or group of pages. Classes of a page start with its short prefix, `cs-` is the channel sheet, `ld-` is `listDetail()`.
 
 `vendor/` holds the icons (Material Symbols, `name: [outline, filled]`) and Google's color library.
 
@@ -57,7 +58,7 @@ Addresses: `#overview #channels #drops #bets #rules #alerts #log #system`, parts
 |---|---|
 | overview | `daily`, `history`, `channels` |
 | channels | `favorites`, `followed`, `ignored` |
-| bets | `results`, `strategy`, `stake`, `timing`, `filter` |
+| bets | `results`, `advice`, `strategy`, `stake`, `timing`, `filter` |
 | drops | `open`, `hunt` |
 | rules | `priority`, `collect` |
 | alerts | `telegram`, `discord`, `pushover`, `gotify`, `matrix`, `webhook`, `browser` |
