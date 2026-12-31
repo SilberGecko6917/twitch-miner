@@ -49,12 +49,12 @@ export function betSheet(r) {
   ].filter(Boolean), { class: 'bet-sheet' });
 }
 
-/** What came back, where it came from and why bets were lost. For all channels or for one. */
+/** What came back, where it came from and why bets were lost. For all channels or for one. Below 10 bets no verdict on the choice. */
 export function statsParts(d) {
   const reasons = Object.entries(d.reasons ?? {}).sort((a, b) => b[1] - a[1]), range = (r) => (r.to === null ? t('bets.stats.above', { from: r.from }) : r.from ? t('bets.stats.between', { from: r.from, to: r.to }) : t('bets.stats.below', { to: r.to }));
   return [
     d.known > 0 && part(t('bets.stats.back.title'), h('p', {}, h('b', { class: `bs-big ${tone(d.back - 100)}` }, num(d.back)), ` ${t('bets.stats.back.text')}`),
-      h('p', { class: 'quiet' }, t(d.hits >= d.expected ? 'bets.stats.luckier' : 'bets.stats.unluckier', { hits: percent(d.hits), expected: percent(d.expected), count: d.known }))),
+      d.known >= 10 && h('p', { class: 'quiet' }, t(d.hits >= d.expected ? 'bets.stats.luckier' : 'bets.stats.unluckier', { hits: percent(d.hits), expected: percent(d.expected), count: d.known }))),
     d.ranges?.length > 0 && part(t('bets.stats.odds.title'), dataTable([t('bets.stats.odds.column'), t('bets.stats.wonColumn'), t('bets.stats.netColumn')], d.ranges.map((r) => [range(r), t('bets.stats.wonOf', { won: r.won, played: r.played }), signed(r.net)]), 1)),
     reasons.length > 0 && part(t('bets.stats.reasons.title'), h('ul', { class: 'bs-reasons' }, reasons.map(([k, n]) => h('li', {}, h('b', {}, num(n)), h('span', {}, t(`bets.stats.reasons.${k}`)))))),
     d.strategies?.length > 0 && part(t('bets.stats.strategies.title'), h('p', { class: 'quiet' }, t('bets.stats.strategies.text', { count: d.replayed })),
